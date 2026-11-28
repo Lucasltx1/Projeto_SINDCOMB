@@ -6,6 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import { useEffect } from "react";
 import ToolbarFormatacao from "./toolbar-formatacao";
+import { toast } from "sonner";
 
 export default function EditorComponent() {
   const editor = useEditor({
@@ -63,6 +64,7 @@ export default function EditorComponent() {
         onSave={() => {
           const content = editor.getJSON();
           window.localStorage.setItem("editorContent", JSON.stringify(content));
+          toast.success("Conteúdo salvo localmente com sucesso!");
         }}
       />
       <EditorContent editor={editor} />
