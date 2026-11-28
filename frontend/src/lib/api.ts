@@ -1,3 +1,5 @@
+import type { JSONContent } from "@tiptap/core";
+
 export type PapelUsuario = "administrador" | "advogado" | "visualizador";
 export type StatusPrazo = "pendente" | "concluido" | "cancelado";
 export type StatusProcesso =
@@ -85,6 +87,13 @@ export type Peticao = {
   versao_atual: number;
   descricao?: string | null;
   conteudo: string;
+};
+
+export type PeticaoConteudoTiptap = {
+  id_peticao: number;
+  conteudo_json: JSONContent;
+  id_usuario: number | null;
+  atualizado_em: string;
 };
 
 export type VersaoPeticao = {
@@ -178,7 +187,7 @@ const api = {
         headers: { "X-CSRF-Token": csrfToken },
       }),
     solicitarRecuperacao: (email: string) =>
-      request<{ mensagem?: string }>("/api/v1/auth/solicitar-recuperacao", {
+      request<{ mensagem?: string }>("/api/v1/auth/solicitar-recuperacao-senha", {
         method: "POST",
         body: JSON.stringify({ email }),
       }),
@@ -194,9 +203,10 @@ const api = {
       const query = params ? new URLSearchParams({ arquivado: String(!!params.arquivado) }) : new URLSearchParams();
       return request<Processo[]>(`/api/v1/processos?${query.toString()}`);
     },
-    triagem: ({ numero }: { numero: string }) =>
+    triagem: ({ numero }: { numero: string }, csrfToken: string) =>
       request<{ mensagem: string }>("/api/v1/processos/triagem", {
         method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify({ numero }),
       }),
     obter: (id: string) => request<Processo>(`/api/v1/processos/${encodeURIComponent(id)}`),
@@ -260,6 +270,15 @@ const api = {
   },
   peticoes: {
     listar: (processoId: string) => request<Peticao[]>(`/api/v1/processos/${encodeURIComponent(processoId)}/peticoes`),
+    obter: (id: number) => request<Peticao>(`/api/v1/peticoes/${id}`),
+    conteudoTiptap: (id: number) =>
+      request<PeticaoConteudoTiptap>(`/api/v1/peticoes/${id}/conteudo-tiptap`),
+    salvarConteudoTiptap: (id: number, conteudo_json: JSONContent, csrfToken: string) =>
+      request<PeticaoConteudoTiptap>(`/api/v1/peticoes/${id}/conteudo-tiptap`, {
+        method: "PUT",
+        headers: { "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ conteudo_json }),
+      }),
     listarModelos: () => request<ModeloPeticao[]>("/api/v1/peticoes/modelos"),
     criarModelo: (payload: { nome: string; tipo: string; conteudo: string }) =>
       request<ModeloPeticao>("/api/v1/peticoes/modelos", {
