@@ -4,7 +4,7 @@
 
 O dump contém 16 tabelas e nenhuma linha de dados. O Compose monta o arquivo em `/docker-entrypoint-initdb.d`, executado automaticamente quando o volume `postgres_data` está vazio. O backend complementa o esquema com os campos necessários para autenticação, triagem de processos e auditoria, usando as tabelas `usuario`, `juridico`, `associado`, `processo`, `processo_associado`, `permissao_processo`, `linha_tempo`, `auditoria`, `sincronizacao` e tabelas auxiliares como `comentario_processo`.
 
-Na inicialização, o backend também permite `NULL` em `usuario.email` e remove esse dado da conta administrativa antiga, se houver. A conta fixa `adm_sindcomb` não tem e-mail/contato; o e-mail continua obrigatório nos cadastros de advogados pela API.
+Na inicialização, o backend também permite `NULL` em `usuario.email` e remove esse dado da conta administrativa antiga, se houver. A conta fixa `adm_sindcomb` não tem e-mail/contato; o e-mail continua obrigatório nos cadastros de advogados pela API. O conteúdo JSON atual do editor Tiptap é armazenado em `peticao_conteudo_tiptap`, separado das versões textuais imutáveis da petição.
 
 Para volume existente, primeiro aplique o esquema exportado uma vez, se as tabelas ainda não existirem:
 

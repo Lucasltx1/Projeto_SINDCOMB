@@ -1,4 +1,5 @@
 from datetime import date, datetime
+import json
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -85,6 +86,34 @@ class PeticaoAtualizacao(BaseModel):
     tipo: str | None = Field(default=None, min_length=2, max_length=100)
     descricao: str | None = Field(default=None, max_length=5_000)
     conteudo: str | None = Field(default=None, min_length=1, max_length=200_000)
+
+
+class PeticaoConteudoTiptapEntrada(BaseModel):
+    conteudo_json: dict[str, object]
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("conteudo_json")
+    @classmethod
+    def validar_documento_tiptap(cls, valor: dict[str, object]) -> dict[str, object]:
+        if valor.get("type") != "doc":
+            raise ValueError("O conteúdo precisa ser um documento Tiptap.")
+        try:
+            tamanho = len(json.dumps(valor, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+        except (TypeError, ValueError) as erro:
+            raise ValueError("O conteúdo precisa ser um JSON válido.") from erro
+        if tamanho > 200_000:
+            raise ValueError("O documento Tiptap não pode exceder 200 KB.")
+        return valor
+
+
+class PeticaoConteudoTiptapSaida(BaseModel):
+    id_peticao: int
+    conteudo_json: dict[str, object]
+    id_usuario: int | None
+    atualizado_em: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PeticaoStatusEntrada(BaseModel):

@@ -264,6 +264,18 @@ CREATE TABLE public.peticao (
 
 
 --
+-- Name: peticao_conteudo_tiptap; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.peticao_conteudo_tiptap (
+    id_peticao bigint NOT NULL,
+    conteudo_json json NOT NULL,
+    id_usuario bigint,
+    atualizado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: peticao_id_peticao_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -531,6 +543,14 @@ ALTER TABLE ONLY public.peticao
 
 
 --
+-- Name: peticao_conteudo_tiptap peticao_conteudo_tiptap_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.peticao_conteudo_tiptap
+    ADD CONSTRAINT peticao_conteudo_tiptap_pkey PRIMARY KEY (id_peticao);
+
+
+--
 -- Name: prazo prazo_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -776,6 +796,22 @@ ALTER TABLE ONLY public.peticao
 
 ALTER TABLE ONLY public.peticao
     ADD CONSTRAINT peticao_id_usuario_fkey FOREIGN KEY (id_usuario) REFERENCES public.usuario(id_usuario) ON DELETE SET NULL;
+
+
+--
+-- Name: peticao_conteudo_tiptap peticao_conteudo_tiptap_id_peticao_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.peticao_conteudo_tiptap
+    ADD CONSTRAINT peticao_conteudo_tiptap_id_peticao_fkey FOREIGN KEY (id_peticao) REFERENCES public.peticao(id_peticao) ON DELETE CASCADE;
+
+
+--
+-- Name: peticao_conteudo_tiptap peticao_conteudo_tiptap_id_usuario_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.peticao_conteudo_tiptap
+    ADD CONSTRAINT peticao_conteudo_tiptap_id_usuario_fkey FOREIGN KEY (id_usuario) REFERENCES public.usuario(id_usuario) ON DELETE SET NULL;
 
 
 --

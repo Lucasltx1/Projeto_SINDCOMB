@@ -316,6 +316,25 @@ class PeticaoDB(Base):
     status: Mapped[str] = mapped_column(String(30), default="rascunho", index=True)
 
 
+class PeticaoConteudoTiptapDB(Base):
+    """Documento Tiptap atual do editor de cada petição."""
+
+    __tablename__ = "peticao_conteudo_tiptap"
+
+    id_peticao: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("peticao.id_peticao", ondelete="CASCADE"), primary_key=True
+    )
+    conteudo_json: Mapped[dict] = mapped_column(JSON)
+    id_usuario: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("usuario.id_usuario", ondelete="SET NULL"), nullable=True
+    )
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
 class VersaoPeticaoDB(Base):
     """Snapshot imutável do conteúdo de uma versão da petição."""
 
