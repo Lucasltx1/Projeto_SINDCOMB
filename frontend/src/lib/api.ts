@@ -194,11 +194,19 @@ const api = {
       const query = params ? new URLSearchParams({ arquivado: String(!!params.arquivado) }) : new URLSearchParams();
       return request<Processo[]>(`/api/v1/processos?${query.toString()}`);
     },
-    triagem: ({ numero }: { numero: string }) =>
-      request<{ mensagem: string }>("/api/v1/processos/triagem", {
-        method: "POST",
-        body: JSON.stringify({ numero }),
-      }),
+triagem: async ({ numero }: { numero: string }) => {
+  const { csrf_token } = await request<{ csrf_token: string }>(
+    "/api/v1/auth/csrf"
+  );
+
+  return request<{ mensagem: string }>("/api/v1/processos/triagem", {
+    method: "POST",
+    headers: {
+      "X-CSRF-Token": csrf_token,
+    },
+    body: JSON.stringify({ numero }),
+  });
+},
     obter: (id: string) => request<Processo>(`/api/v1/processos/${encodeURIComponent(id)}`),
     auditoria: (id: string, params?: { limite?: number }) =>
       request<{ itens: AuditoriaEvento[] }>(`/api/v1/processos/${encodeURIComponent(id)}/auditoria?${new URLSearchParams({ limite: String(params?.limite ?? 50) }).toString()}`),
