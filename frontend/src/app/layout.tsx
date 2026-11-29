@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { LimparTokenLegado } from "@/components/security/limpar-token-legado";
 import { AppShell } from "@/components/navigation/app-shell";
 import { Toaster } from "@/components/ui/sonner";
+import { QueryProvider } from "@/components/query-provider";
 
 export const metadata: Metadata = {
   title: "SINDCOMB | Acompanhamento Processual",
@@ -16,9 +17,11 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
     <html lang="pt-BR">
       <TooltipProvider>
       <body>
-        <LimparTokenLegado />
-        <AppShell>{children}</AppShell>
-        <Toaster />
+        <QueryProvider>
+          <LimparTokenLegado />
+          <AppShell>{children}</AppShell>
+          <Toaster />
+        </QueryProvider>
       </body>
       </TooltipProvider>
     </html>

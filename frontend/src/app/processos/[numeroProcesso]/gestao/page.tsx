@@ -4,6 +4,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import type { AuditoriaEvento, Comentario, Documento, ModeloPeticao, Peticao, Prazo, Processo, ResponsavelPrazo, Sincronizacao, StatusProcesso, VersaoPeticao } from "@/lib/api";
 
@@ -42,14 +52,400 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold">Gestão do processo</h1><p className="text-sm text-muted-foreground">{processo?.dados.numero??processoId}</p></div><div className="flex gap-2"><Button asChild variant="outline"><Link href={`/processos/${encodeURIComponent(processoId)}`}>Detalhes</Link></Button><Button asChild variant="outline"><Link href="/processos">Processos</Link></Button></div></header>
     {carregando&&<p role="status">Carregando dados…</p>}{erro&&<p role="alert" className="text-sm text-destructive">{erro}</p>}{mensagem&&<p role="status" className="text-sm">{mensagem}</p>}
     {processo&&<>
-      <section className="grid gap-4 rounded-lg border p-4 md:grid-cols-2"><div><h2 className="font-semibold">Status: {processo.status.replaceAll("_"," ")}</h2><p className="text-sm text-muted-foreground">{processo.dados.assunto}</p></div>{advogado&&!processo.arquivado&&<label className="grid gap-1 text-sm">Alterar status<select className="h-10 rounded-md border bg-background px-3" value={processo.status} onChange={e=>void acao(()=>api.processos.alterarStatus(processoId,{status:e.target.value as StatusProcesso}),"Status alterado.")}>{statusProcesso.map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></label>}</section>
-      {advogado&&!processo.arquivado&&<form onSubmit={enviarMovimento} className="grid gap-3 rounded-lg border p-4"><h2 className="text-xl font-semibold">Registrar movimentação manual</h2><textarea required minLength={1} maxLength={5000} rows={3} className="rounded-md border bg-background p-3" value={movimento} onChange={e=>setMovimento(e.target.value)} placeholder="Descrição da movimentação"/><Button className="w-fit">Registrar movimentação</Button></form>}
-      <section className="grid gap-8 lg:grid-cols-2">
-        <div className="space-y-3"><h2 className="text-xl font-semibold">Comentários</h2>{!advogado&&<p className="text-sm text-muted-foreground">Comentários internos disponíveis para advogados.</p>}{comentarios.map(c=><article key={c.id_comentario} className="rounded-lg border p-3"><p>{c.conteudo}</p><p className="mt-2 text-xs text-muted-foreground">{c.autor??"Usuário"} · {dataLocal(c.criado_em)}</p></article>)}{advogado&&<form onSubmit={enviarComentario} className="grid gap-2"><textarea required maxLength={5000} className="rounded-md border bg-background p-3" value={comentario} onChange={e=>setComentario(e.target.value)} placeholder="Escreva um comentário"/><Button className="w-fit">Comentar</Button></form>}</div>
-        <div className="space-y-3"><h2 className="text-xl font-semibold">Documentos</h2>{documentos.map(d=><article key={d.id_documento} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3"><div><p className="font-medium">{d.nome}</p><p className="text-xs text-muted-foreground">Enviado em {dataLocal(d.data_upload)}{d.id_peticao?` · Petição ${d.id_peticao}`:""}</p></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={()=>void baixarDocumento(d)}>Baixar</Button>{advogado&&<Button size="sm" variant="destructive" onClick={()=>void acao(()=>api.documentos.excluir(d.id_documento),"Documento excluído.")}>Excluir</Button>}</div></article>)}{advogado&&<form onSubmit={upload} className="grid gap-2"><input name="arquivo" type="file" required className="min-w-0 flex-1 text-sm"/><select className="h-10 rounded-md border bg-background px-3" value={peticaoAnexo} onChange={e=>setPeticaoAnexo(e.target.value)}><option value="">Documento geral do processo</option>{peticoes.map(p=><option key={p.id_peticao} value={p.id_peticao}>Anexar à petição {p.id_peticao} · {p.tipo}</option>)}</select><Button className="w-fit">Enviar documento</Button></form>}</div>
+      <section className="grid gap-4 rounded-lg border p-4 md:grid-cols-2">
+        <div>
+          <h2 className="font-semibold">Status: {processo.status.replaceAll("_", " ")}</h2>
+          <p className="text-sm text-muted-foreground">{processo.dados.assunto}</p>
+        </div>
+        {advogado && !processo.arquivado && (
+          <div className="grid gap-1 text-sm">
+            <Label htmlFor="status-processo">Alterar status</Label>
+            <Select
+              value={processo.status}
+              onValueChange={(status) =>
+                void acao(
+                  () => api.processos.alterarStatus(processoId, { status: status as StatusProcesso }),
+                  "Status alterado.",
+                )
+              }
+            >
+              <SelectTrigger id="status-processo" aria-label="Alterar status do processo">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusProcesso.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {status.replaceAll("_", " ")}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </section>
-      <section className="space-y-3"><h2 className="text-xl font-semibold">Prazos</h2>{prazos.map(p=><article key={p.id_prazo} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3"><div><p className="font-medium">{p.descricao}</p><p className="text-sm text-muted-foreground">Vence em {new Date(`${p.data_vencimento}T12:00:00`).toLocaleDateString("pt-BR")} · {p.status}{p.atrasado?" · Atrasado":""}</p></div>{advogado&&p.status==="pendente"&&<div className="flex gap-2"><Button size="sm" onClick={()=>void acao(()=>api.prazos.atualizar(p.id_prazo,{status:"concluido"}),"Prazo concluído.")}>Concluir</Button><Button size="sm" variant="outline" onClick={()=>void acao(()=>api.prazos.excluir(p.id_prazo),"Prazo removido.")}>Excluir</Button></div>}</article>)}{advogado&&!processo.arquivado&&<form onSubmit={criarPrazo} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-3"><input required className="h-10 rounded-md border bg-background px-3" placeholder="Descrição" value={prazoDesc} onChange={e=>setPrazoDesc(e.target.value)}/><input required type="date" className="h-10 rounded-md border bg-background px-3" value={prazoData} onChange={e=>setPrazoData(e.target.value)}/><select className="h-10 rounded-md border bg-background px-3" value={responsavel} onChange={e=>setResponsavel(e.target.value)}><option value="">Sem responsável</option>{responsaveis.map(r=><option key={r.id_usuario} value={r.id_usuario}>{r.nome} · OAB {r.oab}</option>)}</select><Button className="sm:col-span-3 sm:w-fit">Criar prazo</Button></form>}</section>
-      <section className="space-y-3"><h2 className="text-xl font-semibold">Petições</h2>{peticoes.map(p=><article key={p.id_peticao} className="space-y-3 rounded-lg border p-4"><div className="flex flex-wrap justify-between gap-2"><div><p className="font-medium">{p.tipo} · {p.status.replaceAll("_"," ")}</p><p className="text-sm text-muted-foreground">Versão {p.versao_atual} · {p.descricao??"Sem descrição"}</p></div><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>void exportar(p.id_peticao,"pdf")}>PDF</Button><Button size="sm" variant="outline" onClick={()=>void exportar(p.id_peticao,"docx")}>DOCX</Button><Button size="sm" variant="outline" onClick={async()=>{try{const lista=await api.peticoes.versoes(p.id_peticao);setVersoes(v=>({...v,[p.id_peticao]:lista}));}catch(e){setErro(e instanceof Error?e.message:"Falha ao carregar versões.");}}}>Versões</Button></div></div><details><summary className="cursor-pointer text-sm">Ver conteúdo salvo</summary><pre className="mt-2 whitespace-pre-wrap rounded bg-muted p-3 text-sm">{p.conteudo}</pre></details>{versoes[p.id_peticao]?.map(v=><details key={v.id_versao} className="rounded bg-muted/50 p-2"><summary className="cursor-pointer text-sm">Versão {v.numero_versao} · {dataLocal(v.data_versao)}</summary><pre className="mt-2 whitespace-pre-wrap text-sm">{v.conteudo}</pre></details>)}{advogado&&["rascunho","rejeitada"].includes(p.status)&&<div className="grid gap-2"><Button size="sm" variant="outline" className="w-fit" onClick={()=>{setPeticaoEditando(p.id_peticao);setConteudoEditado(p.conteudo);}}>Editar rascunho</Button>{peticaoEditando===p.id_peticao&&<><textarea rows={8} maxLength={200000} className="rounded-md border bg-background p-3" value={conteudoEditado} onChange={e=>setConteudoEditado(e.target.value)}/><div className="flex gap-2"><Button size="sm" onClick={()=>void acao(()=>api.peticoes.atualizar(p.id_peticao,{conteudo:conteudoEditado}),"Nova versão salva.").then(()=>setPeticaoEditando(null))}>Salvar nova versão</Button><Button size="sm" variant="outline" onClick={()=>setPeticaoEditando(null)}>Cancelar</Button></div></>}</div>}{advogado&&transicoes[p.status]?.length>0&&<div className="flex flex-wrap gap-2">{transicoes[p.status].map(next=><Button key={next} size="sm" variant="secondary" onClick={()=>void acao(()=>api.peticoes.alterarStatus(p.id_peticao,{status:next as Exclude<Peticao["status"],"rascunho">}),`Petição movida para ${next.replaceAll("_"," ")}.`)}>{next.replaceAll("_"," ")}</Button>)}</div>}</article>)}{advogado&&<form onSubmit={criarPeticao} className="grid gap-3 rounded-lg border p-4"><h3 className="font-semibold">Criar petição</h3><select className="h-10 rounded-md border bg-background px-3" value={modelo} onChange={e=>setModelo(e.target.value)}><option value="">Criar sem modelo</option>{modelos.map(m=><option key={m.id_modelo} value={m.id_modelo}>{m.nome} · {m.tipo}</option>)}</select>{!modelo&&<><input required minLength={2} className="h-10 rounded-md border bg-background px-3" placeholder="Tipo da petição" value={tipoPeticao} onChange={e=>setTipoPeticao(e.target.value)}/><textarea required minLength={1} maxLength={200000} rows={7} className="rounded-md border bg-background p-3" placeholder="Conteúdo" value={conteudoPeticao} onChange={e=>setConteudoPeticao(e.target.value)}/></>}<Button className="w-fit">Criar rascunho</Button></form>}</section>
+      {advogado && !processo.arquivado && (
+        <form onSubmit={enviarMovimento} className="grid gap-3 rounded-lg border p-4">
+          <h2 className="text-xl font-semibold">Registrar movimentação manual</h2>
+          <Textarea
+            required
+            minLength={1}
+            maxLength={5000}
+            rows={3}
+            value={movimento}
+            onChange={(evento) => setMovimento(evento.target.value)}
+            placeholder="Descrição da movimentação"
+          />
+          <Button className="w-fit">Registrar movimentação</Button>
+        </form>
+      )}
+      <section className="grid gap-8 lg:grid-cols-2">
+        <div className="space-y-3">
+          <h2 className="text-xl font-semibold">Comentários</h2>
+          {!advogado && (
+            <p className="text-sm text-muted-foreground">
+              Comentários internos disponíveis para advogados.
+            </p>
+          )}
+          {comentarios.map((item) => (
+            <article key={item.id_comentario} className="rounded-lg border p-3">
+              <p>{item.conteudo}</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {item.autor ?? "Usuário"} · {dataLocal(item.criado_em)}
+              </p>
+            </article>
+          ))}
+          {advogado && (
+            <form onSubmit={enviarComentario} className="grid gap-2">
+              <Textarea
+                required
+                maxLength={5000}
+                value={comentario}
+                onChange={(evento) => setComentario(evento.target.value)}
+                placeholder="Escreva um comentário"
+              />
+              <Button className="w-fit">Comentar</Button>
+            </form>
+          )}
+        </div>
+        <div className="space-y-3">
+          <h2 className="text-xl font-semibold">Documentos</h2>
+          {documentos.map((documento) => (
+            <article
+              key={documento.id_documento}
+              className="flex flex-wrap justify-between gap-2 rounded-lg border p-3"
+            >
+              <div>
+                <p className="font-medium">{documento.nome}</p>
+                <p className="text-xs text-muted-foreground">
+                  Enviado em {dataLocal(documento.data_upload)}
+                  {documento.id_peticao ? ` · Petição ${documento.id_peticao}` : ""}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => void baixarDocumento(documento)}>
+                  Baixar
+                </Button>
+                {advogado && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() =>
+                      void acao(
+                        () => api.documentos.excluir(documento.id_documento),
+                        "Documento excluído.",
+                      )
+                    }
+                  >
+                    Excluir
+                  </Button>
+                )}
+              </div>
+            </article>
+          ))}
+          {advogado && (
+            <form onSubmit={upload} className="grid gap-2">
+              <Input name="arquivo" type="file" required className="min-w-0 flex-1 text-sm" />
+              <Select
+                value={peticaoAnexo || "documento-geral"}
+                onValueChange={(value) =>
+                  setPeticaoAnexo(value === "documento-geral" ? "" : value)
+                }
+              >
+                <SelectTrigger aria-label="Petição do documento">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="documento-geral">Documento geral do processo</SelectItem>
+                  {peticoes.map((peticao) => (
+                    <SelectItem
+                      key={peticao.id_peticao}
+                      value={String(peticao.id_peticao)}
+                    >
+                      Anexar à petição {peticao.id_peticao} · {peticao.tipo}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button className="w-fit">Enviar documento</Button>
+            </form>
+          )}
+        </div>
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold">Prazos</h2>
+        {prazos.map((prazo) => (
+          <article
+            key={prazo.id_prazo}
+            className="flex flex-wrap justify-between gap-2 rounded-lg border p-3"
+          >
+            <div>
+              <p className="font-medium">{prazo.descricao}</p>
+              <p className="text-sm text-muted-foreground">
+                Vence em {new Date(`${prazo.data_vencimento}T12:00:00`).toLocaleDateString("pt-BR")}
+                {" · "}{prazo.status}{prazo.atrasado ? " · Atrasado" : ""}
+              </p>
+            </div>
+            {advogado && prazo.status === "pendente" && (
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    void acao(
+                      () => api.prazos.atualizar(prazo.id_prazo, { status: "concluido" }),
+                      "Prazo concluído.",
+                    )
+                  }
+                >
+                  Concluir
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    void acao(() => api.prazos.excluir(prazo.id_prazo), "Prazo removido.")
+                  }
+                >
+                  Excluir
+                </Button>
+              </div>
+            )}
+          </article>
+        ))}
+        {advogado && !processo.arquivado && (
+          <form onSubmit={criarPrazo} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-3">
+            <Input
+              required
+              placeholder="Descrição"
+              value={prazoDesc}
+              onChange={(evento) => setPrazoDesc(evento.target.value)}
+            />
+            <Input
+              required
+              type="date"
+              value={prazoData}
+              onChange={(evento) => setPrazoData(evento.target.value)}
+            />
+            <Select
+              value={responsavel || "sem-responsavel"}
+              onValueChange={(value) =>
+                setResponsavel(value === "sem-responsavel" ? "" : value)
+              }
+            >
+              <SelectTrigger aria-label="Responsável pelo prazo">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="sem-responsavel">Sem responsável</SelectItem>
+                {responsaveis.map((responsavelItem) => (
+                  <SelectItem
+                    key={responsavelItem.id_usuario}
+                    value={String(responsavelItem.id_usuario)}
+                  >
+                    {responsavelItem.nome} · OAB {responsavelItem.oab}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button className="sm:col-span-3 sm:w-fit">Criar prazo</Button>
+          </form>
+        )}
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold">Petições</h2>
+        {peticoes.map((peticao) => (
+          <article key={peticao.id_peticao} className="space-y-3 rounded-lg border p-4">
+            <div className="flex flex-wrap justify-between gap-2">
+              <div>
+                <p className="font-medium">
+                  {peticao.tipo} · {peticao.status.replaceAll("_", " ")}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Versão {peticao.versao_atual} · {peticao.descricao ?? "Sem descrição"}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => void exportar(peticao.id_peticao, "pdf")}>
+                  PDF
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => void exportar(peticao.id_peticao, "docx")}>
+                  DOCX
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      const lista = await api.peticoes.versoes(peticao.id_peticao);
+                      setVersoes((atuais) => ({ ...atuais, [peticao.id_peticao]: lista }));
+                    } catch (error) {
+                      setErro(error instanceof Error ? error.message : "Falha ao carregar versões.");
+                    }
+                  }}
+                >
+                  Versões
+                </Button>
+                {advogado && ["rascunho", "rejeitada"].includes(peticao.status) && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={`/editor-peticao?peticaoId=${peticao.id_peticao}`}>
+                      Editar no Tiptap
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <details>
+              <summary className="cursor-pointer text-sm">Ver conteúdo salvo</summary>
+              <pre className="mt-2 whitespace-pre-wrap rounded bg-muted p-3 text-sm">
+                {peticao.conteudo}
+              </pre>
+            </details>
+            {versoes[peticao.id_peticao]?.map((versao) => (
+              <details key={versao.id_versao} className="rounded bg-muted/50 p-2">
+                <summary className="cursor-pointer text-sm">
+                  Versão {versao.numero_versao} · {dataLocal(versao.data_versao)}
+                </summary>
+                <pre className="mt-2 whitespace-pre-wrap text-sm">{versao.conteudo}</pre>
+              </details>
+            ))}
+
+            {advogado && ["rascunho", "rejeitada"].includes(peticao.status) && (
+              <div className="grid gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="w-fit"
+                  onClick={() => {
+                    setPeticaoEditando(peticao.id_peticao);
+                    setConteudoEditado(peticao.conteudo);
+                  }}
+                >
+                  Editar rascunho
+                </Button>
+                {peticaoEditando === peticao.id_peticao && (
+                  <>
+                    <Textarea
+                      rows={8}
+                      maxLength={200000}
+                      value={conteudoEditado}
+                      onChange={(evento) => setConteudoEditado(evento.target.value)}
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void acao(
+                            () =>
+                              api.peticoes.atualizar(peticao.id_peticao, {
+                                conteudo: conteudoEditado,
+                              }),
+                            "Nova versão salva.",
+                          ).then(() => setPeticaoEditando(null))
+                        }
+                      >
+                        Salvar nova versão
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setPeticaoEditando(null)}
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {advogado && transicoes[peticao.status]?.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {transicoes[peticao.status].map((proximoStatus) => (
+                  <Button
+                    key={proximoStatus}
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      void acao(
+                        () =>
+                          api.peticoes.alterarStatus(peticao.id_peticao, {
+                            status: proximoStatus as Exclude<Peticao["status"], "rascunho">,
+                          }),
+                        `Petição movida para ${proximoStatus.replaceAll("_", " ")}.`,
+                      )
+                    }
+                  >
+                    {proximoStatus.replaceAll("_", " ")}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </article>
+        ))}
+
+        {advogado && (
+          <form onSubmit={criarPeticao} className="grid gap-3 rounded-lg border p-4">
+            <h3 className="font-semibold">Criar petição</h3>
+            <Select
+              value={modelo || "sem-modelo"}
+              onValueChange={(value) => setModelo(value === "sem-modelo" ? "" : value)}
+            >
+              <SelectTrigger aria-label="Modelo de petição">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="sem-modelo">Criar sem modelo</SelectItem>
+                {modelos.map((item) => (
+                  <SelectItem key={item.id_modelo} value={String(item.id_modelo)}>
+                  {item.nome} · {item.tipo}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {!modelo && (
+              <>
+                <Input
+                  required
+                  minLength={2}
+                  placeholder="Tipo da petição"
+                  value={tipoPeticao}
+                  onChange={(evento) => setTipoPeticao(evento.target.value)}
+                />
+                <Textarea
+                  required
+                  minLength={1}
+                  maxLength={200000}
+                  rows={7}
+                  placeholder="Conteúdo"
+                  value={conteudoPeticao}
+                  onChange={(evento) => setConteudoPeticao(evento.target.value)}
+                />
+              </>
+            )}
+            <Button className="w-fit">Criar rascunho</Button>
+          </form>
+        )}
+      </section>
       <section className="grid gap-8 lg:grid-cols-2"><div className="space-y-3"><h2 className="text-xl font-semibold">Auditoria</h2>{auditoria.map(a=><article key={a.id} className="rounded-lg border p-3"><p className="font-medium">{a.operacao}</p><p className="text-sm">{a.descricao}</p><p className="text-xs text-muted-foreground">{dataLocal(a.ocorrido_em)} · {a.resultado}</p></article>)}</div><div className="space-y-3"><h2 className="text-xl font-semibold">Sincronizações</h2>{sincronizacoes.map(s=><article key={s.id_sincronizacao} className="rounded-lg border p-3"><p className="font-medium">{s.status} · {s.quantidade_atualizacoes} atualização(ões)</p><p className="text-sm">{s.descricao}</p><p className="text-xs text-muted-foreground">{dataLocal(s.data_hora)}</p></article>)}</div></section>
     </>}
   </section></main>;

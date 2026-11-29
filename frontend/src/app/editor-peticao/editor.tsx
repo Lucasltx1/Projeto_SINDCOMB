@@ -1,14 +1,43 @@
 "use client";
 
-import { Skeleton } from "@/components/ui/skeleton";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { JSONContent } from "@tiptap/core";
+import TextAlign from "@tiptap/extension-text-align";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import TextAlign from "@tiptap/extension-text-align";
-import { useEffect } from "react";
-import ToolbarFormatacao from "./toolbar-formatacao";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ApiError, api } from "@/lib/api";
+import ToolbarFormatacao from "./toolbar-formatacao";
 
-export default function EditorComponent() {
+function textoParaDocumento(texto: string): JSONContent {
+  return {
+    type: "doc",
+    content: texto.split(/\r?\n/).map((linha) => ({
+      type: "paragraph",
+      ...(linha ? { content: [{ type: "text", text: linha }] } : {}),
+    })),
+  };
+}
+
+export default function EditorComponent({ peticaoId }: { peticaoId: number }) {
+  const queryClient = useQueryClient();
+  const [documentoCarregadoId, setDocumentoCarregadoId] = useState<number | null>(null);
+  const documentoCarregadoRef = useRef<number | null>(null);
+  const chaveConteudo = ["peticoes", peticaoId, "conteudo-tiptap"] as const;
+  const peticaoQuery = useQuery({
+    queryKey: ["peticoes", peticaoId],
+    queryFn: () => api.peticoes.obter(peticaoId),
+    refetchOnMount: "always",
+    retry: false,
+  });
+  const conteudoQuery = useQuery({
+    queryKey: chaveConteudo,
+    queryFn: () => api.peticoes.conteudoTiptap(peticaoId),
+    refetchOnMount: "always",
+    retry: false,
+  });
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -29,25 +58,69 @@ export default function EditorComponent() {
       },
     },
   });
+  const salvarMutation = useMutation({
+    mutationFn: async (conteudo: JSONContent) => {
+      const { csrf_token } = await api.auth.csrf();
+      return api.peticoes.salvarConteudoTiptap(peticaoId, conteudo, csrf_token);
+    },
+    onSuccess: (conteudoSalvo) => {
+      queryClient.setQueryData(chaveConteudo, conteudoSalvo);
+      toast.success("Petição salva no sistema.");
+    },
+    onError: (erro: Error) => {
+      toast.error(erro.message || "Não foi possível salvar a petição.");
+    },
+  });
 
   useEffect(() => {
-    if (!editor) {
+    if (
+      !editor ||
+      !peticaoQuery.data ||
+      peticaoQuery.isFetching ||
+      conteudoQuery.isFetching ||
+      documentoCarregadoRef.current === peticaoId
+    ) {
       return;
     }
 
-    const savedContent = window.localStorage.getItem("editorContent");
-    if (!savedContent) {
+    const conteudoNaoEncontrado =
+      conteudoQuery.error instanceof ApiError && conteudoQuery.error.status === 404;
+    if (conteudoQuery.isError && !conteudoNaoEncontrado) {
       return;
     }
 
-    try {
-      editor.commands.setContent(JSON.parse(savedContent));
-    } catch (error) {
-      console.error("Não foi possível carregar o conteúdo salvo do editor.", error);
-    }
-  }, [editor]);
+    editor.commands.setContent(
+      conteudoQuery.data?.conteudo_json ?? textoParaDocumento(peticaoQuery.data.conteudo),
+    );
+    documentoCarregadoRef.current = peticaoId;
+    startTransition(() => setDocumentoCarregadoId(peticaoId));
+  }, [
+    conteudoQuery.data,
+    conteudoQuery.error,
+    conteudoQuery.isError,
+    conteudoQuery.isFetching,
+    editor,
+    peticaoId,
+    peticaoQuery.data,
+    peticaoQuery.isFetching,
+  ]);
 
-  if (!editor) {
+  const erroConteudo =
+    conteudoQuery.error instanceof ApiError && conteudoQuery.error.status === 404
+      ? null
+      : conteudoQuery.error;
+  const erro = peticaoQuery.error ?? erroConteudo;
+  if (erro) {
+    return <p role="alert" className="text-sm text-destructive">{erro.message}</p>;
+  }
+
+  if (
+    !editor ||
+    !peticaoQuery.data ||
+    peticaoQuery.isFetching ||
+    conteudoQuery.isFetching ||
+    documentoCarregadoId !== peticaoId
+  ) {
     return (
       <div className="flex w-full max-w-xs flex-col gap-2">
         <Skeleton className="h-4 w-full" />
@@ -61,11 +134,8 @@ export default function EditorComponent() {
     <div className="overflow-hidden rounded-lg border">
       <ToolbarFormatacao
         editor={editor}
-        onSave={() => {
-          const content = editor.getJSON();
-          window.localStorage.setItem("editorContent", JSON.stringify(content));
-          toast.success("Conteúdo salvo localmente com sucesso!");
-        }}
+        saving={salvarMutation.isPending}
+        onSave={() => salvarMutation.mutate(editor.getJSON())}
       />
       <EditorContent editor={editor} />
     </div>

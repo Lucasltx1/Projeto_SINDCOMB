@@ -3,14 +3,25 @@
 import type { Editor } from "@tiptap/core";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useState } from "react";
 import { useEditorState } from "@tiptap/react";
-import type { ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 import {
   AlignCenter,
   AlignJustify,
@@ -35,6 +46,7 @@ import {
 type ToolbarFormatacaoProps = {
   editor: Editor;
   onSave: () => void;
+  saving: boolean;
 };
 
 type ToolbarButtonProps = {
@@ -69,7 +81,14 @@ function ToolbarButton({
   );
 }
 
-export default function ToolbarFormatacao({ editor, onSave }: ToolbarFormatacaoProps) {
+export default function ToolbarFormatacao({
+  editor,
+  onSave,
+  saving,
+}: ToolbarFormatacaoProps) {
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkError, setLinkError] = useState("");
   const state = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) => ({
@@ -101,18 +120,28 @@ export default function ToolbarFormatacao({ editor, onSave }: ToolbarFormatacaoP
       return;
     }
 
-    const url = window.prompt("Informe o endereço do link:");
-    if (url) {
-      editor.chain().focus().setLink({ href: url }).run();
+    setLinkUrl("");
+    setLinkError("");
+    setLinkDialogOpen(true);
+  };
+
+  const aplicarLink = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const applied = editor.chain().focus().setLink({ href: linkUrl.trim() }).run();
+    if (!applied) {
+      setLinkError("Não foi possível aplicar esse endereço como link.");
+      return;
     }
+    setLinkDialogOpen(false);
   };
 
   return (
-    <div
-      className="flex flex-wrap items-center gap-1 border-b bg-muted/30 p-2"
-      role="toolbar"
-      aria-label="Formatação do documento"
-    >
+    <>
+      <div
+        className="flex flex-wrap items-center gap-1 border-b bg-muted/30 p-2"
+        role="toolbar"
+        aria-label="Formatação do documento"
+      >
       <div className="flex items-center gap-1 border-r pr-2">
         <ToolbarButton label="Desfazer" disabled={!state.canUndo} onClick={() => editor.chain().focus().undo().run()}>
           <Undo2 />
@@ -207,9 +236,45 @@ export default function ToolbarFormatacao({ editor, onSave }: ToolbarFormatacaoP
           {state.link ? <Unlink /> : <Link />}
         </ToolbarButton>
       </div>
-      <Button type="button" className="ml-auto" onClick={onSave}>
-        Salvar
-      </Button>
-    </div>
+        <Button type="button" className="ml-auto" disabled={saving} onClick={onSave}>
+          {saving ? "Salvando..." : "Salvar"}
+        </Button>
+      </div>
+      <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Inserir link</DialogTitle>
+            <DialogDescription>
+              Informe o endereço que será aplicado ao texto selecionado.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={aplicarLink} className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="tiptap-link-url">Endereço do link</Label>
+              <Input
+                id="tiptap-link-url"
+                type="url"
+                required
+                autoFocus
+                placeholder="https://exemplo.com"
+                value={linkUrl}
+                onChange={(event) => setLinkUrl(event.target.value)}
+              />
+              {linkError && <p role="alert" className="text-sm text-destructive">{linkError}</p>}
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setLinkDialogOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit">Aplicar link</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
