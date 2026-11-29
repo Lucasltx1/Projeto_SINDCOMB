@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 import asyncio
 import unittest
@@ -211,6 +212,56 @@ class TestConsultaCombinada(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(resultado.processo)
         self.assertEqual(resultado.falhas_fontes, ("djen:ConnectError",))
         self.assertEqual(resultado.processo.movimentacoes_publicas[0].texto, "Distribuído")
+
+    async def test_datajud_429_consulta_djen_com_sucesso(self):
+        requisicao = httpx.Request(
+            "POST",
+            "https://api-publica.datajud.cnj.jus.br/api_publica_trt1/_search",
+        )
+        resposta = httpx.Response(429, request=requisicao)
+
+        erro = httpx.HTTPStatusError(
+            "DataJud retornou HTTP 429",
+            request=requisicao,
+            response=resposta,
+        )
+
+        candidato = ProcessoCandidato(
+            numero=NUMERO,
+            tribunal="TRT1",
+            tribunal_alias="trt1",
+            assunto="Publicacao de teste",
+            ultima_movimentacao="Intimacao de teste",
+        )
+
+        resultado_djen = ResultadoConsultaDJEN(
+            processo=candidato,
+            publicacoes_consultadas=1,
+            paginas_consultadas=1,
+            limite_atingido=False,
+        )
+
+        with (
+            patch.object(
+                consulta_processual_service,
+                "buscar_datajud",
+                new=AsyncMock(side_effect=erro),
+            ),
+            patch.object(
+                consulta_processual_service,
+                "consultar_djen",
+                new=AsyncMock(return_value=resultado_djen),
+            ) as consultar_djen_mock,
+        ):
+            resultado = await consulta_processual_service.consultar_por_numero(
+                NUMERO, "trt1"
+            )
+
+        consultar_djen_mock.assert_awaited_once_with(NUMERO, "trt1")
+        self.assertIsNotNone(resultado.processo)
+        self.assertEqual(resultado.fonte, "djen")
+        self.assertIn("datajud:HTTP429", resultado.falhas_fontes)
+        self.assertFalse(resultado.cobertura_consulta["datajud_disponivel"])
 
 
 class _SessaoSincronizacao:
