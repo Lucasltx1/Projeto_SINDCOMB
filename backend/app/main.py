@@ -127,3 +127,20 @@ app.include_router(documentos_router)
 app.include_router(peticoes_router)
 app.include_router(prazos_router)
 app.include_router(notificacoes_router)
+app.include_router(auth_router)
+app.include_router(admin_router)
+app.include_router(comentarios_router)
+app.include_router(processos_router)
+app.include_router(documentos_router)
+app.include_router(peticoes_router)
+app.include_router(prazos_router)
+app.include_router(notificacoes_router)
+
+# CORS externo aos demais middlewares para tratar também respostas de erro.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_origens_permitidas,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
+)
