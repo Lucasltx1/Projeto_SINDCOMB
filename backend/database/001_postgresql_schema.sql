@@ -376,6 +376,38 @@ CREATE TABLE public.sincronizacao (
 
 
 --
+-- Name: triagem_processo_job; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.triagem_processo_job (
+    id_triagem bigint NOT NULL,
+    id_usuario bigint NOT NULL,
+    numero_processo character varying(50) NOT NULL,
+    status character varying(20) DEFAULT 'pendente'::character varying NOT NULL,
+    mensagem text NOT NULL,
+    tentativas integer DEFAULT 0 NOT NULL,
+    iniciado_em timestamp with time zone,
+    criado_em timestamp with time zone DEFAULT now() NOT NULL,
+    atualizado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.triagem_processo_job ALTER COLUMN id_triagem ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.triagem_processo_job_id_triagem_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+ALTER TABLE ONLY public.triagem_processo_job
+    ADD CONSTRAINT triagem_processo_job_pkey PRIMARY KEY (id_triagem);
+
+CREATE INDEX ix_triagem_processo_job_id_usuario ON public.triagem_processo_job USING btree (id_usuario);
+CREATE INDEX ix_triagem_processo_job_status_criado ON public.triagem_processo_job USING btree (status, criado_em);
+
+
+--
 -- Name: sincronizacao_id_sincronizacao_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -852,6 +884,14 @@ ALTER TABLE ONLY public.processo_associado
 
 ALTER TABLE ONLY public.sincronizacao
     ADD CONSTRAINT sincronizacao_id_processo_fkey FOREIGN KEY (id_processo) REFERENCES public.processo(id_processo) ON DELETE SET NULL;
+
+
+--
+-- Name: triagem_processo_job triagem_processo_job_id_usuario_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.triagem_processo_job
+    ADD CONSTRAINT triagem_processo_job_id_usuario_fkey FOREIGN KEY (id_usuario) REFERENCES public.usuario(id_usuario) ON DELETE CASCADE;
 
 
 --

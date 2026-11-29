@@ -1,7 +1,6 @@
 import logging
 from datetime import datetime, timezone
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from openai import APIConnectionError, APIError
 from pydantic import ValidationError
@@ -16,18 +15,14 @@ from .auth import (
     exigir_acesso_processos,
     exigir_advogado,
 )
-from .consulta_processual_service import consultar_por_numero
 from .email_outbox import enfileirar_notificacao_processo
-from .models import PermissaoProcessoDB, RegistroSincronizacao
+from .models import PermissaoProcessoDB, RegistroSincronizacao, TriagemProcessoJobDB
 from .numero_cnj import alias_datajud_por_numero
 from .recursos_acesso import obter_processo_autorizado, registrar_auditoria
 from .recursos_schemas import SincronizacaoSaida
 from .repository import (
-    adicionar,
-    conceder_acesso_edicao_se_ausente,
     listar,
     obter,
-    obter_por_numero,
     salvar,
 )
 from .schemas import (
@@ -35,21 +30,17 @@ from .schemas import (
     AuditoriaListaSaida,
     HistoricoStatus,
     MovimentacaoEntrada,
-    MovimentacaoPublica,
     MovimentacaoRegistro,
     ProcessoCandidato,
     ProcessoRegistro,
     Relevancia,
     ResultadoSincronizacao,
-    ResultadoTriagem,
     TriagemSolicitacaoSaida,
 )
 from .sincronizacao_service import sincronizar_processos
 from .worker_locks import lock_distribuido
 from .status_service import (
-    classificar_interesse,
     interpretar_movimentacao,
-    interpretar_movimentacao_publica,
 )
 
 logger = logging.getLogger(__name__)
@@ -100,126 +91,52 @@ async def sincronizar_processos_provedores(
         raise HTTPException(status_code=503, detail=str(erro)) from erro
 
 
-@router.post("/triagem", response_model=TriagemSolicitacaoSaida)
-async def cadastrar_para_triagem(
+@router.post(
+    "/triagem",
+    response_model=TriagemSolicitacaoSaida,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def cadastrar_para_triagem(
     dados: ProcessoCandidato,
     usuario: UsuarioAtual = Depends(exigir_advogado),
     sessao: Session = Depends(obter_sessao),
 ) -> TriagemSolicitacaoSaida:
-    """Recebe a solicitação sem revelar se o processo já era acompanhado."""
-    resposta_generica = TriagemSolicitacaoSaida(
-        mensagem=(
-            "Solicitação processada. Se o processo puder ser incluído no acompanhamento, "
-            "ele aparecerá na sua lista."
-        )
-    )
-
+    """Enfileira a consulta para processamento fora do ciclo HTTP."""
     try:
-        tribunal_alias = alias_datajud_por_numero(dados.numero)
+        alias_datajud_por_numero(dados.numero)
     except ValueError as erro:
         raise HTTPException(status_code=422, detail=str(erro)) from erro
 
-    try:
-        consulta = await consultar_por_numero(dados.numero, tribunal_alias)
-    except RuntimeError as erro:
-        raise HTTPException(status_code=503, detail=str(erro)) from erro
-    except httpx.HTTPStatusError as erro:
-        logger.exception("Um provedor processual respondeu com erro ao consultar processo.")
-        raise HTTPException(
-            status_code=502,
-            detail=f"Um provedor de consulta recusou ou não concluiu a busca (HTTP {erro.response.status_code}).",
-        ) from erro
-    except httpx.HTTPError as erro:
-        logger.exception("Falha de comunicação com os provedores processuais.")
-        raise HTTPException(status_code=502, detail="Não foi possível consultar os provedores agora.") from erro
-    except ValueError as erro:
-        logger.exception("Um provedor processual retornou dados inválidos.")
-        raise HTTPException(status_code=502, detail="Um provedor retornou dados processuais inválidos.") from erro
-    if consulta.falhas_fontes:
-        logger.warning(
-            "Triagem processual concluída parcialmente; fontes indisponíveis: %s",
-            ",".join(consulta.falhas_fontes),
-        )
-
-    if consulta.processo is None:
-        return resposta_generica
-
-    dados = consulta.processo
-    try:
-        triagem_modelo = await classificar_interesse(dados.model_dump(mode="json"))
-        eventos_publicos = dados.movimentacoes_publicas
-        if not eventos_publicos and dados.ultima_movimentacao:
-            eventos_publicos = [
-                MovimentacaoPublica(
-                    texto=dados.ultima_movimentacao,
-                    fonte_url=dados.fonte_url,
-                    fonte_dados=dados.origem_dados,
-                )
-            ]
-        eventos_recentes = sorted(
-            eventos_publicos,
-            key=lambda evento: evento.data_fonte or datetime.min.replace(tzinfo=timezone.utc),
-            reverse=True,
-        )[:10]
-        movimentos = [
-            await interpretar_movimentacao_publica(evento, dados.origem_dados or "datajud")
-            for evento in sorted(
-                eventos_recentes,
-                key=lambda evento: evento.data_fonte or datetime.min.replace(tzinfo=timezone.utc),
-            )
-        ]
-    except (APIConnectionError, APIError, ValidationError, ValueError) as erro:
-        raise _erro_ml(erro) from erro
-
-    registro = ProcessoRegistro(
-        id="0",
-        dados=dados,
-        triagem=ResultadoTriagem.model_validate(triagem_modelo.model_dump()),
-        criado_por=usuario.id,
-        movimentacoes=movimentos,
-        historico_status=[HistoricoStatus(de=None, para="novo", alterado_por=usuario.id, observacao="Cadastro inicial")],
+    job = TriagemProcessoJobDB(
+        id_usuario=int(usuario.id),
+        numero_processo=dados.numero,
+        status="pendente",
+        mensagem="Consulta adicionada à fila.",
     )
-    processo_existente = obter_por_numero(sessao, dados.numero)
-    if processo_existente is None:
-        try:
-            adicionar(sessao, registro)
-        except IntegrityError as erro:
-            sessao.rollback()
-            restricao = getattr(getattr(erro.orig, "diag", None), "constraint_name", None)
-            if restricao != "processo_numero_processo_key":
-                raise
-            logger.info("Cadastro concorrente de processo CNJ já inserido; resposta genérica mantida.")
-    else:
-        usuario_id = int(usuario.id)
-        try:
-            acesso_concedido = conceder_acesso_edicao_se_ausente(
-                sessao,
-                usuario_id=usuario_id,
-                processo_id=int(processo_existente.id),
-            )
-            if acesso_concedido:
-                registrar_auditoria(
-                    sessao,
-                    usuario_id=usuario_id,
-                    processo_id=int(processo_existente.id),
-                    operacao="acesso_processo_compartilhado",
-                    descricao="Advogado vinculado a processo já cadastrado.",
-                )
-                sessao.commit()
-        except IntegrityError as erro:
-            restricao = getattr(getattr(erro.orig, "diag", None), "constraint_name", None)
-            if restricao != "permissao_processo_id_usuario_id_processo_key":
-                raise
-            sessao.rollback()
-            acesso_existente = sessao.scalar(
-                select(PermissaoProcessoDB).where(
-                    PermissaoProcessoDB.id_usuario == usuario_id,
-                    PermissaoProcessoDB.id_processo == int(processo_existente.id),
-                )
-            )
-            if acesso_existente is None:
-                raise
-    return resposta_generica
+    sessao.add(job)
+    sessao.commit()
+    sessao.refresh(job)
+    return TriagemSolicitacaoSaida(
+        id_triagem=job.id_triagem,
+        status=job.status,
+        mensagem=job.mensagem,
+    )
+
+
+@router.get("/triagem/{id_triagem}", response_model=TriagemSolicitacaoSaida)
+def obter_status_triagem(
+    id_triagem: int,
+    usuario: UsuarioAtual = Depends(exigir_advogado),
+    sessao: Session = Depends(obter_sessao),
+) -> TriagemSolicitacaoSaida:
+    job = sessao.get(TriagemProcessoJobDB, id_triagem)
+    if job is None or job.id_usuario != int(usuario.id):
+        raise HTTPException(status_code=404, detail="Consulta de triagem não encontrada.")
+    return TriagemSolicitacaoSaida(
+        id_triagem=job.id_triagem,
+        status=job.status,
+        mensagem=job.mensagem,
+    )
 
 
 @router.get("/{processo_id}", response_model=ProcessoRegistro)

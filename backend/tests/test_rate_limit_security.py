@@ -14,11 +14,11 @@ from app.nucleo.seguranca_config import validar_configuracao_seguranca, validar_
 
 class _RedisContador:
     def __init__(self):
-        self.contagem = 0
+        self.contagens = {}
 
-    async def eval(self, _script, _num_keys, _chave, _janela):
-        self.contagem += 1
-        return [self.contagem, 37]
+    async def eval(self, _script, _num_keys, chave, _janela):
+        self.contagens[chave] = self.contagens.get(chave, 0) + 1
+        return [self.contagens[chave], 37]
 
 
 class _RedisIndisponivel:
@@ -26,7 +26,8 @@ class _RedisIndisponivel:
         raise RedisError("unavailable")
 
 
-def _request(method="POST", path="/api/v1/auth/login"):
+def _request(method="POST", path="/api/v1/auth/login", cookie=None):
+    headers = [] if cookie is None else [(b"cookie", f"sindcomb_access_token={cookie}".encode())]
     return Request(
         {
             "type": "http",
@@ -36,7 +37,7 @@ def _request(method="POST", path="/api/v1/auth/login"):
             "path": path,
             "raw_path": path.encode(),
             "query_string": b"",
-            "headers": [],
+            "headers": headers,
             "client": ("203.0.113.10", 12345),
             "server": ("testserver", 80),
         }
@@ -73,6 +74,19 @@ class TestRateLimitESegredos(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await aplicar_rate_limit(request, redis))
         resposta = await aplicar_rate_limit(request, redis)
         self.assertEqual(resposta.status_code, 429)
+
+    async def test_triagem_isola_sessoes_autenticadas_no_mesmo_ip(self):
+        redis = _RedisContador()
+        sessao_a = _request(path="/api/v1/processos/triagem", cookie="sessao-a")
+        sessao_b = _request(path="/api/v1/processos/triagem", cookie="sessao-b")
+        with patch.dict(os.environ, {"SINDCOMB_AUTH_SECRET": "jwt-segredo-unico-de-testes-2026"}):
+            for _ in range(5):
+                self.assertIsNone(await aplicar_rate_limit(sessao_a, redis))
+            bloqueada = await aplicar_rate_limit(sessao_a, redis)
+            sessao_independente = await aplicar_rate_limit(sessao_b, redis)
+
+        self.assertEqual(bloqueada.status_code, 429)
+        self.assertIsNone(sessao_independente)
 
     def test_configuracao_recusa_segredo_de_exemplo_e_exige_chave_fernet(self):
         ambiente = {

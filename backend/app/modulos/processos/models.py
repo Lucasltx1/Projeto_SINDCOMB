@@ -225,6 +225,31 @@ class RegistroSincronizacao(Base):
     quantidade_atualizacoes: Mapped[int] = mapped_column(default=0)
 
 
+class TriagemProcessoJobDB(Base):
+    __tablename__ = "triagem_processo_job"
+    __table_args__ = (Index("ix_triagem_processo_job_status_criado", "status", "criado_em"),)
+
+    id_triagem: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    id_usuario: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("usuario.id_usuario", ondelete="CASCADE"),
+        index=True,
+    )
+    numero_processo: Mapped[str] = mapped_column(String(50))
+    status: Mapped[str] = mapped_column(String(20), default="pendente")
+    mensagem: Mapped[str] = mapped_column(Text)
+    tentativas: Mapped[int] = mapped_column(Integer, default=0)
+    iniciado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
 class EmailOutboxDB(Base):
     """Fila persistente para envio e novas tentativas de e-mail."""
 

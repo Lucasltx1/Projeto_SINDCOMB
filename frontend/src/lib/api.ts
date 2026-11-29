@@ -66,6 +66,12 @@ export type Processo = {
   };
 };
 
+export type TriagemProcessoJob = {
+  id_triagem: number;
+  status: "pendente" | "processando" | "concluida" | "falha";
+  mensagem: string;
+};
+
 export type Comentario = {
   id_comentario: number;
   conteudo: string;
@@ -204,11 +210,13 @@ const api = {
       return request<Processo[]>(`/api/v1/processos?${query.toString()}`);
     },
     triagem: ({ numero }: { numero: string }, csrfToken: string) =>
-      request<{ mensagem: string }>("/api/v1/processos/triagem", {
+      request<TriagemProcessoJob>("/api/v1/processos/triagem", {
         method: "POST",
         headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify({ numero }),
       }),
+    statusTriagem: (id: number) =>
+      request<TriagemProcessoJob>(`/api/v1/processos/triagem/${id}`),
     obter: (id: string) => request<Processo>(`/api/v1/processos/${encodeURIComponent(id)}`),
     auditoria: (id: string, params?: { limite?: number }) =>
       request<{ itens: AuditoriaEvento[] }>(`/api/v1/processos/${encodeURIComponent(id)}/auditoria?${new URLSearchParams({ limite: String(params?.limite ?? 50) }).toString()}`),
