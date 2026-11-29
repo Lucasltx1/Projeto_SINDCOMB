@@ -155,6 +155,15 @@ services:
     # Sem ports publicados: apenas os outros containers da rede Compose acessam o modelo.
     networks:
       - ml
+  maildev:
+    image: maildev/maildev:latest
+    profiles: ["mocksmtp"]
+    ports:
+      - "1080:1080" # Web UI
+      - "1025:1025" # SMTP
+    networks:
+      - web
+      - data
 
 volumes:
   frontend_node_modules:
