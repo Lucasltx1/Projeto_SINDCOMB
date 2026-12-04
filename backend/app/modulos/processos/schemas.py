@@ -107,6 +107,8 @@ class ResultadoSincronizacao(BaseModel):
 
 
 class TriagemSolicitacaoSaida(BaseModel):
+    id_triagem: int
+    status: Literal["pendente", "processando", "concluida", "falha"]
     mensagem: str
 
 

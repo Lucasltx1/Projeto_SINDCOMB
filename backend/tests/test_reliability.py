@@ -11,14 +11,15 @@ from app.modulos.processos import datajud_service, email_outbox, email_service
 
 
 class _RespostaDataJud:
-    def __init__(self, status_code=200, payload=None):
+    def __init__(self, status_code=200, payload=None, headers=None):
         self.status_code = status_code
         self.payload = payload or {"hits": {"hits": []}}
         self.request = httpx.Request("POST", "https://datajud.test")
+        self.headers = headers or {}
 
     def raise_for_status(self):
         if self.status_code >= 400:
-            resposta = httpx.Response(self.status_code, request=self.request)
+            resposta = httpx.Response(self.status_code, request=self.request, headers=self.headers)
             raise httpx.HTTPStatusError("DataJud error", request=self.request, response=resposta)
 
     def json(self):
@@ -70,6 +71,21 @@ class TestDataJudRetry(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(client_factory.call_count, 1)
         sleep.assert_not_awaited()
+
+    async def test_honors_retry_after_when_datajud_throttles(self):
+        clients = [
+            _ClienteDataJud(_RespostaDataJud(status_code=429, headers={"Retry-After": "7"})),
+            _ClienteDataJud(_RespostaDataJud()),
+        ]
+        with (
+            patch.dict(os.environ, {"DATAJUD_API_KEY": "test", "SINDCOMB_SYNC_MAX_ATTEMPTS": "3"}),
+            patch.object(datajud_service.httpx, "AsyncClient", side_effect=clients),
+            patch.object(datajud_service.asyncio, "sleep", new=AsyncMock()) as sleep,
+        ):
+            resultado = await datajud_service.buscar_por_numero("00000000000000000001", "tjrj")
+
+        self.assertEqual(resultado, [])
+        sleep.assert_awaited_once_with(7.0)
 
 
 class _FakeSession:

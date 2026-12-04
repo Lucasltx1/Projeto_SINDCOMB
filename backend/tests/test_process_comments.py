@@ -9,7 +9,7 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.modulos.processos import comentarios_router, router as processos_router
+from app.modulos.processos import comentarios_router, router as processos_router, triagem_service
 from app.modulos.processos.auth import UsuarioAtual
 from app.modulos.processos.consulta_processual_service import ConsultaProcessual
 from app.modulos.processos.models import (
@@ -19,13 +19,14 @@ from app.modulos.processos.models import (
     JuridicoDB,
     PermissaoProcessoDB,
     ProcessoDB,
+    TriagemProcessoJobDB,
     UsuarioDB,
 )
 from app.modulos.processos.recursos_schemas import (
     ComentarioProcessoAtualizacao,
     ComentarioProcessoEntrada,
 )
-from app.modulos.processos.repository import obter
+from app.modulos.processos.repository import conceder_acesso_edicao_se_ausente, obter
 from app.modulos.processos.schemas import ProcessoCandidato
 from app.modulos.processos.status_service import ResultadoTriagemModelo
 from app.modulos.processos.security import hash_password
@@ -223,14 +224,14 @@ class TestComentariosProcessuais(unittest.TestCase):
         )
 
         with (
-            patch.object(processos_router, "alias_datajud_por_numero", return_value="tjrj"),
+            patch.object(triagem_service, "alias_datajud_por_numero", return_value="tjrj"),
             patch.object(
-                processos_router,
+                triagem_service,
                 "consultar_por_numero",
                 new=AsyncMock(return_value=consulta),
             ),
             patch.object(
-                processos_router,
+                triagem_service,
                 "classificar_interesse",
                 new=AsyncMock(
                     return_value=ResultadoTriagemModelo(
@@ -242,15 +243,15 @@ class TestComentariosProcessuais(unittest.TestCase):
                 ),
             ),
             patch.object(
-                processos_router,
+                triagem_service,
                 "obter_por_numero",
                 side_effect=lambda _sessao, _numero: obter(self.sessao, "10"),
             ),
         ):
             asyncio.run(
-                processos_router.cadastrar_para_triagem(
-                    candidato,
-                    self.advogado_dois,
+                triagem_service.executar_triagem(
+                    candidato.numero,
+                    int(self.advogado_dois.id),
                     self.sessao,
                 )
             )
@@ -268,8 +269,58 @@ class TestComentariosProcessuais(unittest.TestCase):
         self.assertEqual(comentarios[0].conteudo, "Verificar documento juntado.")
         self.assertEqual(comentarios[0].autor, "Advogado Um")
 
+    def test_triage_request_enqueues_job_and_hides_it_from_other_lawyers(self):
+        candidato = ProcessoCandidato(numero="0000001-00.2026.8.19.0001")
+        with patch.object(processos_router, "alias_datajud_por_numero", return_value="tjrj"):
+            job = processos_router.cadastrar_para_triagem(
+                candidato,
+                self.advogado_um,
+                self.sessao,
+            )
+
+        self.assertEqual(job.status, "pendente")
+        self.assertEqual(job.id_triagem, 1)
+        estado = processos_router.obter_status_triagem(
+            job.id_triagem,
+            self.advogado_um,
+            self.sessao,
+        )
+        self.assertEqual(estado.status, "pendente")
+        with self.assertRaises(HTTPException) as erro:
+            processos_router.obter_status_triagem(
+                job.id_triagem,
+                self.advogado_dois,
+                self.sessao,
+            )
+        self.assertEqual(erro.exception.status_code, 404)
+
+    def test_triage_worker_persists_completion(self):
+        job = TriagemProcessoJobDB(
+            id_usuario=1,
+            numero_processo="0000001-00.2026.8.19.0001",
+            status="pendente",
+            mensagem="Consulta adicionada à fila.",
+        )
+        self.sessao.add(job)
+        self.sessao.commit()
+
+        with (
+            patch.object(triagem_service, "SessionLocal", self.Session),
+            patch.object(
+                triagem_service,
+                "executar_triagem",
+                new=AsyncMock(return_value="Consulta concluída."),
+            ),
+        ):
+            processou = asyncio.run(triagem_service.processar_triagem_pendente())
+
+        self.sessao.refresh(job)
+        self.assertTrue(processou)
+        self.assertEqual(job.status, "concluida")
+        self.assertEqual(job.mensagem, "Consulta concluída.")
+
     def test_existing_read_only_permission_is_not_upgraded_by_duplicate_registration(self):
-        changed = processos_router.conceder_acesso_edicao_se_ausente(
+        changed = conceder_acesso_edicao_se_ausente(
             self.sessao,
             usuario_id=3,
             processo_id=10,

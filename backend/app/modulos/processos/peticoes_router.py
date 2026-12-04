@@ -4,6 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -15,6 +17,7 @@ from .models import (
     JuridicoDB,
     ModeloPeticaoDB,
     PeticaoComentarioDB,
+    PeticaoConteudoTiptapDB,
     PeticaoDB,
     PeticaoProtocoloDB,
     PeticaoRevisorDB,
@@ -36,6 +39,8 @@ from .recursos_schemas import (
     PeticaoComentarioSaida,
     PeticaoAtualizacao,
     PeticaoCriacao,
+    PeticaoConteudoTiptapEntrada,
+    PeticaoConteudoTiptapSaida,
     PeticaoProtocoloEntrada,
     PeticaoProtocoloSaida,
     PeticaoRevisorEntrada,
@@ -388,6 +393,78 @@ def obter_peticao(
 ) -> PeticaoSaida:
     peticao = _peticao_autorizada(sessao, peticao_id, usuario)
     return _saida_peticao(sessao, peticao)
+
+
+@router.get(
+    "/api/v1/peticoes/{peticao_id}/conteudo-tiptap",
+    response_model=PeticaoConteudoTiptapSaida,
+)
+def obter_conteudo_tiptap_peticao(
+    peticao_id: int,
+    usuario: UsuarioAtual = Depends(exigir_acesso_processos),
+    sessao: Session = Depends(obter_sessao),
+) -> PeticaoConteudoTiptapDB:
+    _peticao_autorizada(sessao, peticao_id, usuario)
+    documento = sessao.get(PeticaoConteudoTiptapDB, peticao_id)
+    if documento is None:
+        raise HTTPException(status_code=404, detail="Documento Tiptap não encontrado.")
+    return documento
+
+
+@router.put(
+    "/api/v1/peticoes/{peticao_id}/conteudo-tiptap",
+    response_model=PeticaoConteudoTiptapSaida,
+)
+def salvar_conteudo_tiptap_peticao(
+    peticao_id: int,
+    entrada: PeticaoConteudoTiptapEntrada,
+    usuario: UsuarioAtual = Depends(exigir_advogado),
+    sessao: Session = Depends(obter_sessao),
+) -> PeticaoConteudoTiptapSaida:
+    peticao = _peticao_autorizada(sessao, peticao_id, usuario, edicao=True)
+    if peticao.status not in {"rascunho", "rejeitada"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Somente rascunhos ou petições rejeitadas podem ser editados.",
+        )
+
+    agora = datetime.now(timezone.utc)
+    valores = {
+        "id_peticao": peticao_id,
+        "conteudo_json": entrada.conteudo_json,
+        "id_usuario": int(usuario.id),
+        "atualizado_em": agora,
+    }
+    dialect = sessao.get_bind().dialect.name
+    if dialect == "postgresql":
+        inserir = postgresql_insert
+    elif dialect == "sqlite":
+        inserir = sqlite_insert
+    else:
+        raise RuntimeError(f"Banco de dados sem suporte a upsert: {dialect}.")
+
+    sessao.execute(
+        inserir(PeticaoConteudoTiptapDB)
+        .values(**valores)
+        .on_conflict_do_update(
+            index_elements=[PeticaoConteudoTiptapDB.id_peticao],
+            set_={
+                "conteudo_json": entrada.conteudo_json,
+                "id_usuario": int(usuario.id),
+                "atualizado_em": agora,
+            },
+        )
+    )
+    registrar_auditoria(
+        sessao,
+        usuario_id=int(usuario.id),
+        processo_id=peticao.id_processo,
+        operacao="edicao_conteudo_tiptap_peticao",
+        descricao=f"Documento Tiptap da petição {peticao_id} salvo.",
+        dados={"id_peticao": peticao_id},
+    )
+    sessao.commit()
+    return PeticaoConteudoTiptapSaida(**valores)
 
 
 @router.get("/api/v1/peticoes/{peticao_id}/versoes", response_model=list[VersaoPeticaoSaida])

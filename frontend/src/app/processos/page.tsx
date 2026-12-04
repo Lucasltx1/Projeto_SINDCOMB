@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -49,10 +52,47 @@ export default function ProcessosPage() {
   const [mostrarArquivados, setMostrarArquivados] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [sincronizando, setSincronizando] = useState(false);
+  const [triagemJobId, setTriagemJobId] = useState<number | null>(null);
   const [acaoEmAndamento, setAcaoEmAndamento] = useState<string | null>(null);
   const [mensagem, setMensagem] = useState("");
   const [erro, setErro] = useState("");
   const [numeroTriagem, setNumeroTriagem] = useState("");
+
+  const triagemMutation = useMutation({
+    mutationFn: (numero: string) => api.processos.triagem({ numero }, csrfToken),
+    onSuccess: (job) => {
+      setTriagemJobId(job.id_triagem);
+      setMensagem(job.mensagem);
+      setErro("");
+      setNumeroTriagem("");
+    },
+    onError: (error) => {
+      setErro(error instanceof Error ? error.message : "Não foi possível iniciar a consulta.");
+    },
+  });
+  const triagemJobQuery = useQuery({
+    queryKey: ["triagem-processo", triagemJobId],
+    queryFn: () => {
+      if (triagemJobId === null) throw new Error("Identificador de triagem ausente.");
+      return api.processos.statusTriagem(triagemJobId);
+    },
+    enabled: triagemJobId !== null,
+    refetchInterval: (query) => {
+      const estado = query.state.data?.status;
+      return estado === "pendente" || estado === "processando" ? 2000 : false;
+    },
+  });
+  const estadoTriagem = triagemJobQuery.data?.status;
+  const triagemEmAndamento = triagemMutation.isPending
+    || estadoTriagem === "pendente"
+    || estadoTriagem === "processando"
+    || (triagemJobId !== null && triagemJobQuery.isLoading);
+  const mensagemExibida = triagemJobQuery.data && estadoTriagem !== "falha"
+    ? triagemJobQuery.data.mensagem
+    : mensagem;
+  const erroExibido = triagemJobQuery.data?.status === "falha"
+    ? triagemJobQuery.data.mensagem
+    : triagemJobQuery.error?.message ?? erro;
 
   useEffect(() => {
     let ativa = true;
@@ -87,6 +127,35 @@ export default function ProcessosPage() {
 
     return () => { ativa = false; };
   }, [mostrarArquivados]);
+
+  useEffect(() => {
+    const jobSalvo = window.sessionStorage.getItem("triagemProcessoJobId");
+    const id = jobSalvo ? Number(jobSalvo) : NaN;
+    if (Number.isSafeInteger(id) && id > 0) {
+      startTransition(() => setTriagemJobId(id));
+    } else if (jobSalvo) {
+      window.sessionStorage.removeItem("triagemProcessoJobId");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (triagemJobId !== null) {
+      window.sessionStorage.setItem("triagemProcessoJobId", String(triagemJobId));
+    }
+  }, [triagemJobId]);
+
+  useEffect(() => {
+    if (triagemJobQuery.data?.status !== "concluida") return;
+    let ativa = true;
+    void api.processos.listar({ arquivado: mostrarArquivados })
+      .then((dados) => {
+        if (ativa) startTransition(() => setProcessos(dados));
+      })
+      .catch((error: unknown) => {
+        if (ativa) setErro(error instanceof Error ? error.message : "Não foi possível atualizar os processos.");
+      });
+    return () => { ativa = false; };
+  }, [triagemJobQuery.data?.id_triagem, triagemJobQuery.data?.status, mostrarArquivados]);
 
   async function alterarArquivamento(processo: Processo) {
     if (!csrfToken) return;
@@ -150,16 +219,12 @@ export default function ProcessosPage() {
 
   async function solicitarTriagem(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
+    if (!csrfToken || triagemEmAndamento || !numeroTriagem.trim()) return;
     setErro("");
     setMensagem("");
-    try {
-      const resposta = await api.processos.triagem({ numero: numeroTriagem });
-      setMensagem(resposta.mensagem);
-      setNumeroTriagem("");
-      setProcessos(await api.processos.listar({ arquivado: mostrarArquivados }));
-    } catch (error) {
-      setErro(error instanceof Error ? error.message : "Não foi possível solicitar a triagem.");
-    }
+    window.sessionStorage.removeItem("triagemProcessoJobId");
+    setTriagemJobId(null);
+    triagemMutation.mutate(numeroTriagem);
   }
 
   function selecionarArquivamento(mostrar: boolean) {
@@ -224,26 +289,33 @@ export default function ProcessosPage() {
             className="mt-5 flex flex-wrap items-end gap-3 rounded-lg border p-4"
             onSubmit={solicitarTriagem}
           >
-            <label className="grid flex-1 gap-2 text-sm font-medium" htmlFor="numero-triagem">
-              Solicitar acompanhamento de processo pelo número CNJ
-              <input
+            <div className="grid flex-1 gap-2">
+              <Label htmlFor="numero-triagem" className="text-sm font-medium">
+                Solicitar acompanhamento de processo pelo número CNJ
+              </Label>
+              <Input
                 id="numero-triagem"
-                className="h-10 rounded-md border bg-background px-3 font-normal"
                 required
                 maxLength={30}
                 value={numeroTriagem}
                 onChange={(evento) => setNumeroTriagem(evento.target.value)}
                 placeholder="0000000-00.0000.0.00.0000"
               />
-            </label>
-            <Button type="submit" disabled={!csrfToken}>Solicitar triagem</Button>
+            </div>
+            <Button type="submit" disabled={!csrfToken || triagemEmAndamento}>
+              {triagemMutation.isPending
+                ? "Enfileirando…"
+                : triagemEmAndamento
+                  ? "Consultando…"
+                  : "Solicitar triagem"}
+            </Button>
           </form>
         )}
 
-        {mensagem && <p role="status" className="mt-4 text-sm">{mensagem}</p>}
-        {erro && (
+        {mensagemExibida && <p role="status" className="mt-4 text-sm">{mensagemExibida}</p>}
+        {erroExibido && (
           <p role="alert" className="mt-4 text-sm text-destructive">
-              {erro}{!sessaoAtiva && <> <Link className="underline" href="/login">Ir para o login</Link></>}
+              {erroExibido}{!sessaoAtiva && <> <Link className="underline" href="/login">Ir para o login</Link></>}
           </p>
         )}
         {carregando && <p className="mt-6 text-sm text-muted-foreground">Carregando processos…</p>}

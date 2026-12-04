@@ -2,6 +2,7 @@ import asyncio
 import os
 import re
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -26,6 +27,27 @@ def _atraso_base_segundos() -> int:
     except ValueError:
         atraso = 2
     return min(max(atraso, 1), 30)
+
+
+def _atraso_retentativa(tentativa: int, resposta: httpx.Response | None = None) -> float:
+    if resposta is not None:
+        retry_after = resposta.headers.get("Retry-After", "").strip()
+        if retry_after:
+            try:
+                atraso = float(retry_after)
+            except ValueError:
+                try:
+                    instante = parsedate_to_datetime(retry_after)
+                    if instante.tzinfo is None:
+                        instante = instante.replace(tzinfo=timezone.utc)
+                    atraso = (instante - datetime.now(timezone.utc)).total_seconds()
+                except (TypeError, ValueError, OverflowError):
+                    atraso = -1
+            if atraso >= 0:
+                return min(atraso, 30)
+
+    base = _atraso_base_segundos()
+    return min(base * (2 ** (tentativa - 1)), 30)
 
 
 async def buscar_por_numero(numero: str, tribunal_alias: str, limite: int = 10) -> list[dict[str, Any]]:
@@ -58,11 +80,12 @@ async def buscar_por_numero(numero: str, tribunal_alias: str, limite: int = 10) 
             retentavel = erro.response.status_code in {408, 429} or erro.response.status_code >= 500
             if not retentavel or tentativa == limite_tentativas:
                 raise
+            atraso = _atraso_retentativa(tentativa, erro.response)
         except httpx.TransportError:
             if tentativa == limite_tentativas:
                 raise
-        base = _atraso_base_segundos()
-        await asyncio.sleep(min(base * (2 ** (tentativa - 1)), 30))
+            atraso = _atraso_retentativa(tentativa)
+        await asyncio.sleep(atraso)
 
     hits = (payload.get("hits") or {}).get("hits") or []
     return [item["_source"] for item in hits if isinstance(item, dict) and isinstance(item.get("_source"), dict)]

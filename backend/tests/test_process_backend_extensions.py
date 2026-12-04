@@ -17,6 +17,7 @@ from app.modulos.processos.models import (
     NotificacaoInternaDB,
     PermissaoProcessoDB,
     PeticaoComentarioDB,
+    PeticaoConteudoTiptapDB,
     PeticaoDB,
     PeticaoProtocoloDB,
     PeticaoRevisorDB,
@@ -32,6 +33,7 @@ from app.modulos.processos.recursos_schemas import (
     PeticaoComentarioEntrada,
     PeticaoComentarioResolucao,
     PeticaoComentarioAtualizacao,
+    PeticaoConteudoTiptapEntrada,
     PeticaoProtocoloEntrada,
     PeticaoRevisorEntrada,
     SugestaoPrazoConfirmacao,
@@ -509,3 +511,72 @@ class TestExtensoesBackendProcessual(unittest.TestCase):
         self.assertEqual(len(page), 1)
         self.assertEqual(page[0].id_comentario, second.id_comentario)
         self.assertNotEqual(page[0].id_comentario, first.id_comentario)
+
+    def test_tiptap_document_save_updates_existing_record_and_can_be_loaded(self):
+        self.sessao.add(
+            PeticaoDB(
+                id_peticao=8,
+                id_processo=10,
+                id_usuario=1,
+                tipo="Manifestação",
+                descricao="Rascunho do editor",
+                status="rascunho",
+            )
+        )
+        self.sessao.commit()
+        primeiro_documento = {
+            "type": "doc",
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Primeira versão"}]}],
+        }
+
+        salvo = peticoes_router.salvar_conteudo_tiptap_peticao(
+            8,
+            PeticaoConteudoTiptapEntrada(conteudo_json=primeiro_documento),
+            self.advogada_um,
+            self.sessao,
+        )
+        self.assertEqual(salvo.conteudo_json, primeiro_documento)
+        self.assertEqual(salvo.id_usuario, 1)
+
+        documento_atualizado = {
+            "type": "doc",
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Versão atual"}]}],
+        }
+        peticoes_router.salvar_conteudo_tiptap_peticao(
+            8,
+            PeticaoConteudoTiptapEntrada(conteudo_json=documento_atualizado),
+            self.advogado_dois,
+            self.sessao,
+        )
+
+        registros = self.sessao.scalars(
+            select(PeticaoConteudoTiptapDB).where(PeticaoConteudoTiptapDB.id_peticao == 8)
+        ).all()
+        carregado = peticoes_router.obter_conteudo_tiptap_peticao(
+            8,
+            self.advogada_um,
+            self.sessao,
+        )
+        self.assertEqual(len(registros), 1)
+        self.assertEqual(carregado.conteudo_json, documento_atualizado)
+        self.assertEqual(carregado.id_usuario, 2)
+
+    def test_tiptap_content_rejects_non_documents_oversized_and_locked_petitions(self):
+        with self.assertRaises(ValidationError):
+            PeticaoConteudoTiptapEntrada(conteudo_json={"type": "paragraph"})
+        with self.assertRaises(ValidationError):
+            PeticaoConteudoTiptapEntrada(
+                conteudo_json={
+                    "type": "doc",
+                    "content": [{"type": "text", "text": "x" * 200_000}],
+                }
+            )
+
+        with self.assertRaises(HTTPException) as erro:
+            peticoes_router.salvar_conteudo_tiptap_peticao(
+                7,
+                PeticaoConteudoTiptapEntrada(conteudo_json={"type": "doc", "content": []}),
+                self.advogada_um,
+                self.sessao,
+            )
+        self.assertEqual(erro.exception.status_code, 409)

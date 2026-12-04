@@ -52,6 +52,22 @@ return {atual, redis.call('TTL', KEYS[1])}
 """
 
 
+def _identificador_limitador(request: Request, segredo: bytes) -> str:
+    token = request.cookies.get("sindcomb_access_token")
+    if not token:
+        autorizacao = request.headers.get("Authorization", "")
+        esquema, _, credencial = autorizacao.partition(" ")
+        if esquema.lower() == "bearer":
+            token = credencial.strip()
+
+    if token:
+        origem = b"sessao:" + token.encode("utf-8")
+    else:
+        endereco = request.client.host if request.client else "desconhecido"
+        origem = b"ip:" + endereco.encode("utf-8")
+    return hmac.new(segredo, origem, hashlib.sha256).hexdigest()[:32]
+
+
 async def aplicar_rate_limit(request: Request, redis: Redis) -> JSONResponse | None:
     metodo = request.method.upper()
     caminho = request.url.path
@@ -67,9 +83,8 @@ async def aplicar_rate_limit(request: Request, redis: Redis) -> JSONResponse | N
         return None
 
     limite, janela = regra
-    endereco = request.client.host if request.client else "desconhecido"
     segredo = os.getenv("SINDCOMB_AUTH_SECRET", "").encode("utf-8")
-    identificador = hmac.new(segredo, endereco.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    identificador = _identificador_limitador(request, segredo)
     chave = f"sindcomb:rate-limit:{metodo.lower()}:{caminho_chave}:{identificador}"
 
     try:
