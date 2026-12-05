@@ -28,6 +28,11 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
   const [peticaoEditando,setPeticaoEditando]=useState<number|null>(null);const [conteudoEditado,setConteudoEditado]=useState("");const [versoesSolicitadas,setVersoesSolicitadas]=useState<number[]>([]);const [peticaoAnexo,setPeticaoAnexo]=useState("");
   const [erro,setErro]=useState("");const [mensagem,setMensagem]=useState("");
 
+  const csrfQuery = useQuery({
+    queryKey: ["auth", "csrf"],
+    queryFn: api.auth.csrf,
+  });
+  const csrfToken = csrfQuery.data?.csrf_token ?? "";
   const processoQuery = useQuery({
     queryKey: ["processo-gestao", processoId],
     enabled: Boolean(processoId),
@@ -76,8 +81,8 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
   const sincronizacoes = processoQuery.data?.sincronizacoes ?? [];
   const responsaveis = processoQuery.data?.responsaveis ?? [];
   const modelos = processoQuery.data?.modelos ?? [];
-  const carregando = !processoId || processoQuery.isPending;
-  const queryError = processoQuery.error?.message ?? "";
+  const carregando = !processoId || processoQuery.isPending || csrfQuery.isPending;
+  const queryError = processoQuery.error?.message || csrfQuery.error?.message || "";
   const versoesQueries = useQueries({
     queries: peticoes.map((peticao) => ({
       queryKey: ["peticoes", "versoes", peticao.id_peticao],
@@ -92,12 +97,12 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
     || versoesQueries.find((query) => query.error)?.error?.message
     || "";
   useEffect(()=>{let vivo=true;void params.then(({numeroProcesso:id})=>{if(vivo)setProcessoId(id);});return()=>{vivo=false;};},[params]);
-  async function acao(fn:()=>Promise<unknown>,ok:string){setErro("");setMensagem("");try{await fn();setMensagem(ok);const resultado=await processoQuery.refetch();if(resultado.error)throw resultado.error;}catch(e){setErro(e instanceof Error?e.message:"A operação não foi concluída.");}}
-  async function enviarComentario(e:FormEvent){e.preventDefault();await acao(()=>api.comentarios.criar(processoId,comentario),"Comentário publicado.");setComentario("");}
-  async function enviarMovimento(e:FormEvent){e.preventDefault();await acao(()=>api.processos.registrarMovimentacao(processoId,{texto:movimento}),"Movimentação registrada.");setMovimento("");}
-  async function criarPrazo(e:FormEvent){e.preventDefault();await acao(()=>api.prazos.criar(processoId,{descricao:prazoDesc,data_vencimento:prazoData,id_usuario_responsavel:responsavel?Number(responsavel):null}),"Prazo criado.");setPrazoDesc("");setPrazoData("");setResponsavel("");}
-  async function criarPeticao(e:FormEvent){e.preventDefault();const input={...(modelo?{id_modelo:Number(modelo)}:{tipo:tipoPeticao,conteudo:conteudoPeticao})};await acao(()=>api.peticoes.criar(processoId,input),"Petição criada como rascunho.");setConteudoPeticao("");setTipoPeticao("");setModelo("");}
-  async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();const arquivo=(new FormData(e.currentTarget).get("arquivo")) as File|null;if(arquivo)await acao(()=>api.documentos.enviar(processoId,arquivo,peticaoAnexo?Number(peticaoAnexo):undefined),"Documento enviado.");e.currentTarget.reset();setPeticaoAnexo("");}
+  async function acao(fn:()=>Promise<unknown>,ok:string):Promise<boolean>{setErro("");setMensagem("");if(!csrfToken){setErro(csrfQuery.error?.message??"Token CSRF indisponível.");return false;}try{await fn();setMensagem(ok);}catch(e){setErro(e instanceof Error?e.message:"A operação não foi concluída.");return false;}const resultado=await processoQuery.refetch();if(resultado.error)setErro(resultado.error.message);return true;}
+  async function enviarComentario(e:FormEvent){e.preventDefault();if(await acao(()=>api.comentarios.criar(processoId,comentario,csrfToken),"Comentário publicado."))setComentario("");}
+  async function enviarMovimento(e:FormEvent){e.preventDefault();if(await acao(()=>api.processos.registrarMovimentacao(processoId,{texto:movimento},csrfToken),"Movimentação registrada."))setMovimento("");}
+  async function criarPrazo(e:FormEvent){e.preventDefault();if(await acao(()=>api.prazos.criar(processoId,{descricao:prazoDesc,data_vencimento:prazoData,id_usuario_responsavel:responsavel?Number(responsavel):null},csrfToken),"Prazo criado.")){setPrazoDesc("");setPrazoData("");setResponsavel("");}}
+  async function criarPeticao(e:FormEvent){e.preventDefault();const input={...(modelo?{id_modelo:Number(modelo)}:{tipo:tipoPeticao,conteudo:conteudoPeticao})};if(await acao(()=>api.peticoes.criar(processoId,input,csrfToken),"Petição criada como rascunho.")){setConteudoPeticao("");setTipoPeticao("");setModelo("");}}
+  async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();const form=e.currentTarget;const arquivo=(new FormData(form).get("arquivo")) as File|null;if(arquivo&&await acao(()=>api.documentos.enviar(processoId,arquivo,csrfToken,peticaoAnexo?Number(peticaoAnexo):undefined),"Documento enviado.")){form.reset();setPeticaoAnexo("");}}
   async function baixarDocumento(d:Documento){try{const blob=await api.documentos.baixar(d.id_documento);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=d.nome;a.click();URL.revokeObjectURL(url);}catch(e){setErro(e instanceof Error?e.message:"Falha no download.");}}
   async function exportar(id:number,formato:"pdf"|"docx"){try{const blob=await api.peticoes.exportar(id,formato);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`peticao_${id}.${formato}`;a.click();URL.revokeObjectURL(url);}catch(e){setErro(e instanceof Error?e.message:"Falha ao exportar petição.");}}
 
@@ -117,7 +122,7 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
               value={processo.status}
               onValueChange={(status) =>
                 void acao(
-                  () => api.processos.alterarStatus(processoId, { status: status as StatusProcesso }),
+                  () => api.processos.alterarStatus(processoId, { status: status as StatusProcesso }, csrfToken),
                   "Status alterado.",
                 )
               }
@@ -204,7 +209,7 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                     variant="destructive"
                     onClick={() =>
                       void acao(
-                        () => api.documentos.excluir(documento.id_documento),
+                        () => api.documentos.excluir(documento.id_documento, csrfToken),
                         "Documento excluído.",
                       )
                     }
@@ -264,7 +269,7 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                   size="sm"
                   onClick={() =>
                     void acao(
-                      () => api.prazos.atualizar(prazo.id_prazo, { status: "concluido" }),
+                      () => api.prazos.atualizar(prazo.id_prazo, { status: "concluido" }, csrfToken),
                       "Prazo concluído.",
                     )
                   }
@@ -275,7 +280,7 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                   size="sm"
                   variant="outline"
                   onClick={() =>
-                    void acao(() => api.prazos.excluir(prazo.id_prazo), "Prazo removido.")
+                    void acao(() => api.prazos.excluir(prazo.id_prazo, csrfToken), "Prazo removido.")
                   }
                 >
                   Excluir
@@ -406,9 +411,9 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                             () =>
                               api.peticoes.atualizar(peticao.id_peticao, {
                                 conteudo: conteudoEditado,
-                              }),
+                              }, csrfToken),
                             "Nova versão salva.",
-                          ).then(() => setPeticaoEditando(null))
+                          ).then((salvo) => {if(salvo)setPeticaoEditando(null);})
                         }
                       >
                         Salvar nova versão
@@ -438,7 +443,7 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                         () =>
                           api.peticoes.alterarStatus(peticao.id_peticao, {
                             status: proximoStatus as Exclude<Peticao["status"], "rascunho">,
-                          }),
+                          }, csrfToken),
                         `Petição movida para ${proximoStatus.replaceAll("_", " ")}.`,
                       )
                     }

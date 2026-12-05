@@ -24,6 +24,11 @@ export default function PrazosPage() {
   const [erro, setErro] = useState("");
   const queryClient = useQueryClient();
 
+  const csrfQuery = useQuery({
+    queryKey: ["auth", "csrf"],
+    queryFn: api.auth.csrf,
+  });
+  const csrfToken = csrfQuery.data?.csrf_token ?? "";
   const prazosQuery = useQuery({
     queryKey: ["prazos", status, atrasados],
     queryFn: () => api.prazos.listar({
@@ -32,11 +37,13 @@ export default function PrazosPage() {
     }),
   });
   const prazos = prazosQuery.data ?? [];
-  const carregando = prazosQuery.isFetching;
-  const erroExibido = erro || prazosQuery.error?.message || "";
+  const carregando = prazosQuery.isFetching || csrfQuery.isFetching;
+  const erroExibido = erro || prazosQuery.error?.message || csrfQuery.error?.message || "";
   const atualizarMutation = useMutation({
-    mutationFn: ({ prazo, novoStatus }: { prazo: PrazoApi; novoStatus: StatusPrazo }) =>
-      api.prazos.atualizar(prazo.id_prazo, { status: novoStatus }),
+    mutationFn: ({ prazo, novoStatus }: { prazo: PrazoApi; novoStatus: StatusPrazo }) => {
+      if (!csrfToken) throw new Error(csrfQuery.error?.message ?? "Token CSRF indisponível.");
+      return api.prazos.atualizar(prazo.id_prazo, { status: novoStatus }, csrfToken);
+    },
     onSuccess: async () => {
       setErro("");
       await queryClient.invalidateQueries({ queryKey: ["prazos"] });

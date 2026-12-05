@@ -15,6 +15,11 @@ export default function ModelosPage() {
   const [erro, setErro] = useState("");
   const [mensagem, setMensagem] = useState("");
 
+  const csrfQuery = useQuery({
+    queryKey: ["auth", "csrf"],
+    queryFn: api.auth.csrf,
+  });
+  const csrfToken = csrfQuery.data?.csrf_token ?? "";
   const modelosQuery = useQuery({
     queryKey: ["peticoes", "modelos"],
     queryFn: async () => {
@@ -29,8 +34,8 @@ export default function ModelosPage() {
   });
   const advogado = modelosQuery.data?.advogado ?? false;
   const modelos = modelosQuery.data?.modelos ?? [];
-  const carregando = modelosQuery.isPending;
-  const erroExibido = erro || modelosQuery.data?.erro || modelosQuery.error?.message || "";
+  const carregando = modelosQuery.isPending || csrfQuery.isPending;
+  const erroExibido = erro || modelosQuery.data?.erro || modelosQuery.error?.message || csrfQuery.error?.message || "";
 
   async function recarregar() {
     const resultado = await modelosQuery.refetch();
@@ -42,8 +47,12 @@ export default function ModelosPage() {
     evento.preventDefault();
     setErro("");
     setMensagem("");
+    if (!csrfToken) {
+      setErro(csrfQuery.error?.message ?? "Token CSRF indisponível.");
+      return;
+    }
     try {
-      await api.peticoes.criarModelo({ nome, tipo, conteudo });
+      await api.peticoes.criarModelo({ nome, tipo, conteudo }, csrfToken);
       setMensagem("Modelo criado.");
       setNome("");
       setTipo("");
@@ -55,6 +64,10 @@ export default function ModelosPage() {
   }
 
   async function atualizar(modelo: ModeloPeticao) {
+    if (!csrfToken) {
+      setErro(csrfQuery.error?.message ?? "Token CSRF indisponível.");
+      return;
+    }
     const novoNome = window.prompt("Nome do modelo", modelo.nome);
     if (novoNome === null) return;
     const novoTipo = window.prompt("Tipo", modelo.tipo);
@@ -72,7 +85,7 @@ export default function ModelosPage() {
         nome: novoNome,
         tipo: novoTipo,
         conteudo: novoConteudo,
-      });
+      }, csrfToken);
       await recarregar();
       setMensagem("Modelo atualizado.");
     } catch (error) {
@@ -83,11 +96,15 @@ export default function ModelosPage() {
   async function alterarStatus(modelo: ModeloPeticao) {
     setErro("");
     setMensagem("");
+    if (!csrfToken) {
+      setErro(csrfQuery.error?.message ?? "Token CSRF indisponível.");
+      return;
+    }
     try {
       if (modelo.ativo) {
-        await api.peticoes.excluirModelo(modelo.id_modelo);
+        await api.peticoes.excluirModelo(modelo.id_modelo, csrfToken);
       } else {
-        await api.peticoes.atualizarModelo(modelo.id_modelo, { ativo: true });
+        await api.peticoes.atualizarModelo(modelo.id_modelo, { ativo: true }, csrfToken);
       }
       await recarregar();
       setMensagem(modelo.ativo ? "Modelo desativado." : "Modelo ativado.");

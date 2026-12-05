@@ -222,36 +222,44 @@ const api = {
       request<{ itens: AuditoriaEvento[] }>(`/api/v1/processos/${encodeURIComponent(id)}/auditoria?${new URLSearchParams({ limite: String(params?.limite ?? 50) }).toString()}`),
     sincronizacoes: (id: string, limite = 50) =>
       request<Sincronizacao[]>(`/api/v1/processos/${encodeURIComponent(id)}/sincronizacoes?limite=${limite}`),
-    registrarMovimentacao: (id: string, payload: { texto: string }) =>
+    registrarMovimentacao: (id: string, payload: { texto: string }, csrfToken: string) =>
       request<{ mensagem?: string }>(`/api/v1/processos/${encodeURIComponent(id)}/movimentacoes`, {
         method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
-    alterarStatus: (id: string, payload: { status: StatusProcesso }) =>
+    alterarStatus: (id: string, payload: { status: StatusProcesso }, csrfToken: string) =>
       request<{ mensagem?: string }>(`/api/v1/processos/${encodeURIComponent(id)}/status`, {
         method: "PATCH",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
   },
   documentos: {
     listar: (processoId: string) => request<Documento[]>(`/api/v1/processos/${encodeURIComponent(processoId)}/documentos`),
-    enviar: (processoId: string, arquivo: File, id_peticao?: number) => {
+    enviar: (processoId: string, arquivo: File, csrfToken: string, id_peticao?: number) => {
       const form = new FormData();
       form.append("arquivo", arquivo);
       if (id_peticao !== undefined) form.append("id_peticao", String(id_peticao));
       return request<{ mensagem?: string }>(`/api/v1/processos/${encodeURIComponent(processoId)}/documentos`, {
         method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
         body: form,
       });
     },
     baixar: (id: number) => requestFile(`/api/v1/documentos/${id}/download`),
-    excluir: (id: number) => request<void>(`/api/v1/documentos/${id}`, { method: "DELETE" }),
+    excluir: (id: number, csrfToken: string) =>
+      request<void>(`/api/v1/documentos/${id}`, {
+        method: "DELETE",
+        headers: { "X-CSRF-Token": csrfToken },
+      }),
   },
   comentarios: {
     listar: (processoId: string) => request<Comentario[]>(`/api/v1/processos/${encodeURIComponent(processoId)}/comentarios`),
-    criar: (processoId: string, conteudo: string) =>
+    criar: (processoId: string, conteudo: string, csrfToken: string) =>
       request<Comentario>(`/api/v1/processos/${encodeURIComponent(processoId)}/comentarios`, {
         method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify({ conteudo }),
       }),
   },
@@ -264,17 +272,23 @@ const api = {
     },
     doProcesso: (processoId: string) => request<Prazo[]>(`/api/v1/processos/${encodeURIComponent(processoId)}/prazos`),
     responsaveis: (processoId: string) => request<ResponsavelPrazo[]>(`/api/v1/processos/${encodeURIComponent(processoId)}/prazos/responsaveis`),
-    criar: (processoId: string, payload: { descricao: string; data_vencimento: string; id_usuario_responsavel?: number | null }) =>
+    criar: (processoId: string, payload: { descricao: string; data_vencimento: string; id_usuario_responsavel?: number | null }, csrfToken: string) =>
       request<Prazo>(`/api/v1/processos/${encodeURIComponent(processoId)}/prazos`, {
         method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
-    atualizar: (id: number, payload: Partial<Prazo> & { status?: StatusPrazo }) =>
+    atualizar: (id: number, payload: Partial<Prazo> & { status?: StatusPrazo }, csrfToken: string) =>
       request<Prazo>(`/api/v1/prazos/${id}`, {
         method: "PATCH",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
-    excluir: (id: number) => request<void>(`/api/v1/prazos/${id}`, { method: "DELETE" }),
+    excluir: (id: number, csrfToken: string) =>
+      request<void>(`/api/v1/prazos/${id}`, {
+        method: "DELETE",
+        headers: { "X-CSRF-Token": csrfToken },
+      }),
   },
   peticoes: {
     listar: (processoId: string) => request<Peticao[]>(`/api/v1/processos/${encodeURIComponent(processoId)}/peticoes`),
@@ -288,30 +302,39 @@ const api = {
         body: JSON.stringify({ conteudo_json }),
       }),
     listarModelos: () => request<ModeloPeticao[]>("/api/v1/peticoes/modelos"),
-    criarModelo: (payload: { nome: string; tipo: string; conteudo: string }) =>
+    criarModelo: (payload: { nome: string; tipo: string; conteudo: string }, csrfToken: string) =>
       request<ModeloPeticao>("/api/v1/peticoes/modelos", {
         method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
-    atualizarModelo: (id: number, payload: Partial<ModeloPeticao> & { ativo?: boolean }) =>
+    atualizarModelo: (id: number, payload: Partial<ModeloPeticao> & { ativo?: boolean }, csrfToken: string) =>
       request<ModeloPeticao>(`/api/v1/peticoes/modelos/${id}`, {
         method: "PATCH",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
-    excluirModelo: (id: number) => request<void>(`/api/v1/peticoes/modelos/${id}`, { method: "DELETE" }),
-    criar: (processoId: string, payload: { id_modelo?: number; tipo?: string; conteudo?: string }) =>
+    excluirModelo: (id: number, csrfToken: string) =>
+      request<void>(`/api/v1/peticoes/modelos/${id}`, {
+        method: "DELETE",
+        headers: { "X-CSRF-Token": csrfToken },
+      }),
+    criar: (processoId: string, payload: { id_modelo?: number; tipo?: string; conteudo?: string }, csrfToken: string) =>
       request<Peticao>(`/api/v1/processos/${encodeURIComponent(processoId)}/peticoes`, {
         method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
-    atualizar: (id: number, payload: Partial<Peticao>) =>
+    atualizar: (id: number, payload: Partial<Peticao>, csrfToken: string) =>
       request<Peticao>(`/api/v1/peticoes/${id}`, {
         method: "PATCH",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
-    alterarStatus: (id: number, payload: { status: string }) =>
+    alterarStatus: (id: number, payload: { status: string }, csrfToken: string) =>
       request<Peticao>(`/api/v1/peticoes/${id}/status`, {
         method: "PATCH",
+        headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
     versoes: (id: number) => request<VersaoPeticao[]>(`/api/v1/peticoes/${id}/versoes`),
