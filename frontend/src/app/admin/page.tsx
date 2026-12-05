@@ -2,23 +2,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { api } from "@/lib/api";
+import type { UsuarioPerfil } from "@/lib/api";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
-type Usuario = {
-  id: string;
-  nome: string;
-  papel: string;
-  primeiro_acesso: boolean;
-};
 
 type Advogado = {
   id: string;
@@ -125,12 +121,6 @@ function cpfValido(valor: string): boolean {
 }
 
 export default function AdminPage() {
-  const [perfil, setPerfil] = useState<Usuario | null>(null);
-  const [csrfToken, setCsrfToken] = useState("");
-
-  const [advogados, setAdvogados] = useState<Advogado[]>([]);
-  const [associados, setAssociados] = useState<Associado[]>([]);
-
   const [formAdvogado, setFormAdvogado] =
     useState<FormAdvogado>(advogadoVazio);
 
@@ -143,70 +133,37 @@ export default function AdminPage() {
   const [editandoAssociado, setEditandoAssociado] =
     useState<number | null>(null);
 
-  const [carregando, setCarregando] = useState(true);
   const [enviando, setEnviando] = useState(false);
 
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
 
+  const perfilQuery = useQuery({
+    queryKey: ["auth", "perfil"],
+    queryFn: api.auth.perfil,
+  });
+  const adminQuery = useQuery({
+    queryKey: ["admin-panel"],
+    enabled: perfilQuery.data?.papel === "administrador",
+    queryFn: async () => {
+      const [token, advogados, associados] = await Promise.all([
+        requisicao<{ csrf_token: string }>("/api/v1/auth/csrf"),
+        requisicao<Advogado[]>("/api/v1/admin/advogados"),
+        requisicao<Associado[]>("/api/v1/admin/associados"),
+      ]);
+      return { csrfToken: token.csrf_token, advogados, associados };
+    },
+  });
+  const perfil: UsuarioPerfil | null = perfilQuery.data ?? null;
+  const csrfToken = adminQuery.data?.csrfToken ?? "";
+  const advogados = adminQuery.data?.advogados ?? [];
+  const associados = adminQuery.data?.associados ?? [];
+  const erroExibido = erro || perfilQuery.error?.message || adminQuery.error?.message || "";
+
   async function carregarListas() {
-    const [listaAdvogados, listaAssociados] = await Promise.all([
-      requisicao<Advogado[]>("/api/v1/admin/advogados"),
-      requisicao<Associado[]>("/api/v1/admin/associados"),
-    ]);
-
-    setAdvogados(listaAdvogados);
-    setAssociados(listaAssociados);
+    const resultado = await adminQuery.refetch();
+    if (resultado.error) throw resultado.error;
   }
-
-  useEffect(() => {
-    let ativo = true;
-
-    async function iniciar() {
-      try {
-        const usuario = await requisicao<Usuario>(
-          "/api/v1/auth/me"
-        );
-
-        if (!ativo) return;
-
-        setPerfil(usuario);
-
-        if (usuario.papel !== "administrador") {
-          return;
-        }
-
-        const token = await requisicao<{ csrf_token: string }>(
-          "/api/v1/auth/csrf"
-        );
-
-        const [listaAdvogados, listaAssociados] = await Promise.all([
-          requisicao<Advogado[]>("/api/v1/admin/advogados"),
-          requisicao<Associado[]>("/api/v1/admin/associados"),
-        ]);
-
-        if (!ativo) return;
-
-        setCsrfToken(token.csrf_token);
-        setAdvogados(listaAdvogados);
-        setAssociados(listaAssociados);
-      } catch (falha) {
-        if (ativo) {
-          setErro(mensagemErro(falha));
-        }
-      } finally {
-        if (ativo) {
-          setCarregando(false);
-        }
-      }
-    }
-
-    iniciar();
-
-    return () => {
-      ativo = false;
-    };
-  }, []);
 
   function limparMensagens() {
     setErro("");
@@ -441,7 +398,7 @@ export default function AdminPage() {
         </h1>
 
         <p className="mt-4">
-          {erro || "É necessário fazer login para continuar."}
+          {erroExibido || "É necessário fazer login para continuar."}
         </p>
 
         <Link href="/login" className="mt-4 inline-block underline">
@@ -483,12 +440,12 @@ export default function AdminPage() {
         </p>
       </header>
 
-      {erro && (
+      {erroExibido && (
         <div
           role="alert"
           className="rounded-md border border-destructive/50 bg-destructive/5 p-3 text-destructive"
         >
-          {erro}
+          {erroExibido}
         </div>
       )}
 

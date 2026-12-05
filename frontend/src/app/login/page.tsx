@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 type Usuario = { nome: string; papel: string; primeiro_acesso: boolean };
 
 export default function LoginPage() {
+  const queryClient = useQueryClient();
   const [usuario, setUsuario] = useState("");
   const [senha, setSenha] = useState("");
   const [novaSenha, setNovaSenha] = useState("");
@@ -35,6 +37,7 @@ export default function LoginPage() {
       if (!resposta.ok) {
         throw new Error(dados.detail ?? "Não foi possível entrar.");
       }
+      queryClient.clear();
       setCsrfToken(dados.csrf_token);
       setPerfil(dados.usuario);
     } catch (error) {
@@ -91,6 +94,7 @@ export default function LoginPage() {
         const dados = await resposta.json();
         throw new Error(dados.detail ?? "Não foi possível encerrar a sessão.");
       }
+      queryClient.clear();
       setPerfil(null);
       setCsrfToken("");
       setSenha("");

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import type { Prazo as PrazoApi, StatusPrazo } from "@/lib/api";
@@ -18,75 +19,51 @@ function formatarData(valor: string): string {
 }
 
 export default function PrazosPage() {
-  const [prazos, setPrazos] = useState<PrazoApi[]>([]);
   const [status, setStatus] = useState<StatusPrazo | "">("pendente");
   const [atrasados, setAtrasados] = useState(false);
   const [erro, setErro] = useState("");
-  const [carregando, setCarregando] = useState(true);
+  const queryClient = useQueryClient();
 
-  const obterPrazos = useCallback(
-    () => api.prazos.listar({
+  const prazosQuery = useQuery({
+    queryKey: ["prazos", status, atrasados],
+    queryFn: () => api.prazos.listar({
       status: status || undefined,
       somente_atrasados: atrasados || undefined,
     }),
-    [status, atrasados],
-  );
-
-  useEffect(() => {
-    let ativo = true;
-    obterPrazos()
-      .then((dados) => {
-        if (ativo) {
-          setPrazos(dados);
-          setErro("");
-        }
-      })
-      .catch((error: unknown) => {
-        if (ativo) setErro(error instanceof Error ? error.message : "Não foi possível carregar os prazos.");
-      })
-      .finally(() => {
-        if (ativo) setCarregando(false);
-      });
-    return () => { ativo = false; };
-  }, [obterPrazos]);
-
-  async function carregar() {
-    try {
-      setPrazos(await obterPrazos());
+  });
+  const prazos = prazosQuery.data ?? [];
+  const carregando = prazosQuery.isFetching;
+  const erroExibido = erro || prazosQuery.error?.message || "";
+  const atualizarMutation = useMutation({
+    mutationFn: ({ prazo, novoStatus }: { prazo: PrazoApi; novoStatus: StatusPrazo }) =>
+      api.prazos.atualizar(prazo.id_prazo, { status: novoStatus }),
+    onSuccess: async () => {
       setErro("");
-    } catch (error) {
-      setErro(error instanceof Error ? error.message : "Não foi possível carregar os prazos.");
-    } finally {
-      setCarregando(false);
-    }
-  }
-
-  async function atualizar(prazo: PrazoApi, novoStatus: StatusPrazo) {
-    setErro("");
-    try {
-      await api.prazos.atualizar(prazo.id_prazo, { status: novoStatus });
-      await carregar();
-    } catch (error) {
+      await queryClient.invalidateQueries({ queryKey: ["prazos"] });
+    },
+    onError: (error: unknown) => {
       setErro(error instanceof Error ? error.message : "Não foi possível atualizar o prazo.");
-    }
+    },
+  });
+
+  function atualizar(prazo: PrazoApi, novoStatus: StatusPrazo) {
+    setErro("");
+    atualizarMutation.mutate({ prazo, novoStatus });
   }
 
   function atualizarFiltroStatus(valor: StatusPrazo | "") {
     setErro("");
-    setCarregando(true);
     setStatus(valor);
   }
 
   function atualizarFiltroAtrasados(valor: boolean) {
     setErro("");
-    setCarregando(true);
     setAtrasados(valor);
   }
 
   function atualizarLista() {
     setErro("");
-    setCarregando(true);
-    void carregar();
+    void prazosQuery.refetch();
   }
 
   const prazosCalendario = prazos.map((prazo) => ({
@@ -137,9 +114,9 @@ export default function PrazosPage() {
               </Button>
             </div>
 
-            {erro && (
+            {erroExibido && (
               <p role="alert" className="text-sm text-destructive">
-                {erro} <Link className="underline" href="/login">Verifique a sessão</Link>
+                {erroExibido} <Link className="underline" href="/login">Verifique a sessão</Link>
               </p>
             )}
             {carregando ? (
@@ -169,10 +146,10 @@ export default function PrazosPage() {
                         <span className="text-sm">{statusLabels[prazo.status]}</span>
                         {prazo.status === "pendente" && (
                           <>
-                            <Button size="sm" onClick={() => void atualizar(prazo, "concluido")}>
+                            <Button size="sm" onClick={() => atualizar(prazo, "concluido")}>
                               Concluir
                             </Button>
-                            <Button size="sm" variant="outline" onClick={() => void atualizar(prazo, "cancelado")}>
+                            <Button size="sm" variant="outline" onClick={() => atualizar(prazo, "cancelado")}>
                               Cancelar
                             </Button>
                           </>

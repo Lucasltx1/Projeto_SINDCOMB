@@ -2,34 +2,16 @@
 
 import Link from "next/link";
 import { startTransition, useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import type { Processo } from "@/lib/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
-type Processo = {
-  id: string;
-  dados: {
-    numero: string;
-    tribunal: string;
-    classe?: string | null;
-    assunto: string;
-    fonte_url?: string | null;
-    origem_dados?: "datajud" | "djen" | null;
-    consultado_em?: string | null;
-    data_ultima_verificacao_fonte?: string | null;
-  };
-  triagem: { relevancia: string; justificativa: string; confianca: number };
-  status: string;
-  arquivado: boolean;
-};
-
-type Perfil = { nome: string; papel: "administrador" | "advogado" | "visualizador" };
 
 function formatarData(valor?: string | null): string | null {
   if (!valor) return null;
@@ -45,18 +27,36 @@ function rotuloFonte(fonte?: "datajud" | "djen" | null): string | null {
 }
 
 export default function ProcessosPage() {
-  const [csrfToken, setCsrfToken] = useState("");
-  const [sessaoAtiva, setSessaoAtiva] = useState(false);
-  const [perfil, setPerfil] = useState<Perfil | null>(null);
-  const [processos, setProcessos] = useState<Processo[]>([]);
   const [mostrarArquivados, setMostrarArquivados] = useState(false);
-  const [carregando, setCarregando] = useState(true);
   const [sincronizando, setSincronizando] = useState(false);
   const [triagemJobId, setTriagemJobId] = useState<number | null>(null);
   const [acaoEmAndamento, setAcaoEmAndamento] = useState<string | null>(null);
   const [mensagem, setMensagem] = useState("");
   const [erro, setErro] = useState("");
   const [numeroTriagem, setNumeroTriagem] = useState("");
+  const queryClient = useQueryClient();
+  const perfilQuery = useQuery({
+    queryKey: ["auth", "perfil"],
+    queryFn: api.auth.perfil,
+  });
+  const csrfQuery = useQuery({
+    queryKey: ["auth", "csrf"],
+    queryFn: api.auth.csrf,
+  });
+  const processosQuery = useQuery({
+    queryKey: ["processos", { arquivado: mostrarArquivados }],
+    queryFn: () => api.processos.listar({ arquivado: mostrarArquivados }),
+  });
+  const csrfToken = csrfQuery.data?.csrf_token ?? "";
+  const sessaoAtiva = perfilQuery.isSuccess;
+  const perfil = perfilQuery.data;
+  const processos = processosQuery.data ?? [];
+  const carregando = perfilQuery.isFetching || csrfQuery.isFetching || processosQuery.isFetching;
+  const erroConsultas = erro
+    || perfilQuery.error?.message
+    || processosQuery.error?.message
+    || csrfQuery.error?.message
+    || "";
 
   const triagemMutation = useMutation({
     mutationFn: (numero: string) => api.processos.triagem({ numero }, csrfToken),
@@ -92,41 +92,7 @@ export default function ProcessosPage() {
     : mensagem;
   const erroExibido = triagemJobQuery.data?.status === "falha"
     ? triagemJobQuery.data.mensagem
-    : triagemJobQuery.error?.message ?? erro;
-
-  useEffect(() => {
-    let ativa = true;
-    const opcoes: RequestInit = { credentials: "include" };
-    Promise.all([
-      fetch(`${API_URL}/api/v1/auth/me`, opcoes),
-      fetch(`${API_URL}/api/v1/processos?arquivado=${mostrarArquivados}`, opcoes),
-      fetch(`${API_URL}/api/v1/auth/csrf`, opcoes),
-    ])
-      .then(async ([respostaPerfil, respostaProcessos, respostaCsrf]) => {
-        const dadosPerfil = await respostaPerfil.json();
-        const dadosProcessos = await respostaProcessos.json();
-        const dadosCsrf = await respostaCsrf.json();
-        if (!respostaPerfil.ok) throw new Error(dadosPerfil.detail ?? "Sessão inválida. Entre novamente.");
-        if (ativa) {
-          setSessaoAtiva(true);
-          setPerfil(dadosPerfil);
-        }
-        if (!respostaProcessos.ok) throw new Error(dadosProcessos.detail ?? "Não foi possível carregar os processos.");
-        if (!respostaCsrf.ok) throw new Error(dadosCsrf.detail ?? "Sessão inválida. Entre novamente.");
-        if (ativa) {
-          setProcessos(dadosProcessos);
-          setCsrfToken(dadosCsrf.csrf_token);
-        }
-      })
-      .catch((error: unknown) => {
-        if (ativa) setErro(error instanceof Error ? error.message : "Falha de conexão com a API.");
-      })
-      .finally(() => {
-        if (ativa) setCarregando(false);
-      });
-
-    return () => { ativa = false; };
-  }, [mostrarArquivados]);
+    : triagemJobQuery.error?.message || erroConsultas;
 
   useEffect(() => {
     const jobSalvo = window.sessionStorage.getItem("triagemProcessoJobId");
@@ -146,16 +112,8 @@ export default function ProcessosPage() {
 
   useEffect(() => {
     if (triagemJobQuery.data?.status !== "concluida") return;
-    let ativa = true;
-    void api.processos.listar({ arquivado: mostrarArquivados })
-      .then((dados) => {
-        if (ativa) startTransition(() => setProcessos(dados));
-      })
-      .catch((error: unknown) => {
-        if (ativa) setErro(error instanceof Error ? error.message : "Não foi possível atualizar os processos.");
-      });
-    return () => { ativa = false; };
-  }, [triagemJobQuery.data?.id_triagem, triagemJobQuery.data?.status, mostrarArquivados]);
+    void queryClient.invalidateQueries({ queryKey: ["processos"] });
+  }, [queryClient, triagemJobQuery.data?.id_triagem, triagemJobQuery.data?.status]);
 
   async function alterarArquivamento(processo: Processo) {
     if (!csrfToken) return;
@@ -171,8 +129,9 @@ export default function ProcessosPage() {
       });
       const dados = await resposta.json();
       if (!resposta.ok) throw new Error(dados.detail ?? "Não foi possível atualizar o arquivamento.");
+      const resultado = await processosQuery.refetch();
+      if (resultado.error) throw resultado.error;
       setMensagem(processo.arquivado ? "Processo desarquivado." : "Processo arquivado.");
-      setProcessos((atuais) => atuais.filter((item) => item.id !== processo.id));
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Falha de conexão com a API.");
     } finally {
@@ -194,15 +153,10 @@ export default function ProcessosPage() {
       const resultado = await resposta.json();
       if (!resposta.ok) throw new Error(resultado.detail ?? "Não foi possível sincronizar os processos.");
 
-      const respostaProcessos = await fetch(
-        `${API_URL}/api/v1/processos?arquivado=${mostrarArquivados}`,
-        { credentials: "include" },
-      );
-      const dadosProcessos = await respostaProcessos.json();
-      if (!respostaProcessos.ok) {
-        throw new Error(dadosProcessos.detail ?? "Sincronização concluída, mas não foi possível atualizar a lista.");
+      const resultadoProcessos = await processosQuery.refetch();
+      if (resultadoProcessos.error) {
+        throw new Error(`Sincronização concluída, mas não foi possível atualizar a lista: ${resultadoProcessos.error.message}`);
       }
-      setProcessos(dadosProcessos);
       const avisos = resultado.falhas?.length
         ? ` Avisos: ${resultado.falhas.join(" ")}`
         : "";
@@ -229,7 +183,6 @@ export default function ProcessosPage() {
 
   function selecionarArquivamento(mostrar: boolean) {
     setErro("");
-    setCarregando(true);
     setMostrarArquivados(mostrar);
   }
 
@@ -320,7 +273,7 @@ export default function ProcessosPage() {
         )}
         {carregando && <p className="mt-6 text-sm text-muted-foreground">Carregando processos…</p>}
 
-        {!carregando && !erro && processos.length === 0 && (
+        {!carregando && !erroExibido && processos.length === 0 && (
           <p className="mt-8 text-sm text-muted-foreground">
             {mostrarArquivados ? "Não há processos arquivados." : "Não há processos ativos."}
           </p>

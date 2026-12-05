@@ -17,9 +17,9 @@ import {
   Shield,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
-import type { UsuarioPerfil } from "@/lib/api";
 
 const ROTAS_PUBLICAS = ["/login", "/recuperar_senha", "/redefinir-senha", "/verificar-email"];
 
@@ -31,61 +31,50 @@ export function AppShell({ children }: Readonly<{ children: ReactNode }>) {
   const pathname = usePathname();
   const router = useRouter();
   const paginaPublica = rotaPublica(pathname);
-  const [perfil, setPerfil] = useState<UsuarioPerfil | null>(null);
-  const [carregandoPerfil, setCarregandoPerfil] = useState(!paginaPublica);
-  const [erroSessao, setErroSessao] = useState("");
   const [menuAberto, setMenuAberto] = useState(false);
   const [saindo, setSaindo] = useState(false);
+  const [erroSaida, setErroSaida] = useState("");
+  const queryClient = useQueryClient();
+  const perfilQuery = useQuery({
+    queryKey: ["auth", "perfil"],
+    queryFn: api.auth.perfil,
+    enabled: !paginaPublica,
+  });
+  const sessaoNaoAutorizada = perfilQuery.error instanceof ApiError && perfilQuery.error.status === 401;
+  const cacheLimpoApos401 = useRef(false);
+  const perfil = paginaPublica || sessaoNaoAutorizada ? null : perfilQuery.data ?? null;
+  const carregandoPerfil = !paginaPublica && perfilQuery.isPending;
+  const erroSessao = erroSaida
+    || (sessaoNaoAutorizada
+      ? ""
+      : perfilQuery.error?.message ?? "");
 
   useEffect(() => {
-    if (paginaPublica) {
-      setPerfil(null);
-      setErroSessao("");
-      setCarregandoPerfil(false);
-      return;
+    if (perfilQuery.isSuccess) {
+      cacheLimpoApos401.current = false;
+    } else if (sessaoNaoAutorizada && !cacheLimpoApos401.current) {
+      cacheLimpoApos401.current = true;
+      queryClient.clear();
     }
-
-    let ativo = true;
-    setCarregandoPerfil(true);
-    api.auth.perfil()
-      .then((usuario) => {
-        if (ativo) {
-          setPerfil(usuario);
-          setErroSessao("");
-        }
-      })
-      .catch((error: unknown) => {
-        if (!ativo) return;
-        if (error instanceof ApiError && error.status === 401) {
-          setPerfil(null);
-          setErroSessao("");
-          return;
-        }
-        setErroSessao(error instanceof Error ? error.message : "Não foi possível verificar a sessão.");
-      })
-      .finally(() => {
-        if (ativo) setCarregandoPerfil(false);
-      });
-
-    return () => {
-      ativo = false;
-    };
-  }, [paginaPublica]);
+  }, [perfilQuery.isSuccess, queryClient, sessaoNaoAutorizada]);
 
   useEffect(() => {
     setMenuAberto(false);
   }, [pathname]);
 
   async function sair() {
-    setErroSessao("");
+    setErroSaida("");
     setSaindo(true);
     try {
-      const { csrf_token } = await api.auth.csrf();
+      const { csrf_token } = await queryClient.fetchQuery({
+        queryKey: ["auth", "csrf"],
+        queryFn: api.auth.csrf,
+      });
       await api.auth.logout(csrf_token);
-      setPerfil(null);
+      queryClient.clear();
       router.push("/login");
     } catch (error) {
-      setErroSessao(error instanceof Error ? error.message : "Não foi possível encerrar a sessão.");
+      setErroSaida(error instanceof Error ? error.message : "Não foi possível encerrar a sessão.");
     } finally {
       setSaindo(false);
     }
