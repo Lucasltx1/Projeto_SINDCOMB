@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   CalendarDays,
@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
-import type { UsuarioPerfil } from "@/lib/api";
 
 const recursos = [
   {
@@ -33,30 +32,15 @@ const recursos = [
 ];
 
 export default function HomePage() {
-  const [perfil, setPerfil] = useState<UsuarioPerfil | null>(null);
-  const [verificando, setVerificando] = useState(true);
-  const [erro, setErro] = useState("");
-
-  useEffect(() => {
-    let ativo = true;
-    api.auth.perfil()
-      .then((usuario) => {
-        if (ativo) setPerfil(usuario);
-      })
-      .catch((error: unknown) => {
-        if (!ativo) return;
-        if (!(error instanceof ApiError && error.status === 401)) {
-          setErro(error instanceof Error ? error.message : "Não foi possível verificar a sessão.");
-        }
-      })
-      .finally(() => {
-        if (ativo) setVerificando(false);
-      });
-
-    return () => {
-      ativo = false;
-    };
-  }, []);
+  const perfilQuery = useQuery({
+    queryKey: ["auth", "perfil"],
+    queryFn: api.auth.perfil,
+  });
+  const perfil = perfilQuery.data;
+  const verificando = perfilQuery.isPending;
+  const erro = perfilQuery.error instanceof ApiError && perfilQuery.error.status === 401
+    ? ""
+    : perfilQuery.error?.message ?? "";
 
   const destinoPrincipal = perfil?.papel === "administrador" ? "/admin" : "/processos";
 

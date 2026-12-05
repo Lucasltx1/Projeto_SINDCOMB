@@ -1,55 +1,41 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import type { ModeloPeticao } from "@/lib/api";
 
 export default function ModelosPage() {
-  const [modelos, setModelos] = useState<ModeloPeticao[]>([]);
-  const [advogado, setAdvogado] = useState(false);
   const [nome, setNome] = useState("");
   const [tipo, setTipo] = useState("");
   const [conteudo, setConteudo] = useState("");
   const [erro, setErro] = useState("");
   const [mensagem, setMensagem] = useState("");
-  const [carregando, setCarregando] = useState(true);
 
-  const carregar = useCallback(async () => {
-    const perfil = await api.auth.perfil();
-    const podeGerenciar = perfil.papel === "advogado";
-    return {
-      advogado: podeGerenciar,
-      modelos: podeGerenciar ? await api.peticoes.listarModelos() : [],
-      erro: podeGerenciar ? "" : "A área de modelos está disponível para advogados.",
-    };
-  }, []);
-
-  useEffect(() => {
-    let ativo = true;
-    carregar()
-      .then((resultado) => {
-        if (!ativo) return;
-        setAdvogado(resultado.advogado);
-        setModelos(resultado.modelos);
-        setErro(resultado.erro);
-      })
-      .catch((error: unknown) => {
-        if (ativo) setErro(error instanceof Error ? error.message : "Falha ao carregar modelos.");
-      })
-      .finally(() => {
-        if (ativo) setCarregando(false);
-      });
-    return () => { ativo = false; };
-  }, [carregar]);
+  const modelosQuery = useQuery({
+    queryKey: ["peticoes", "modelos"],
+    queryFn: async () => {
+      const perfil = await api.auth.perfil();
+      const podeGerenciar = perfil.papel === "advogado";
+      return {
+        advogado: podeGerenciar,
+        modelos: podeGerenciar ? await api.peticoes.listarModelos() : [],
+        erro: podeGerenciar ? "" : "A área de modelos está disponível para advogados.",
+      };
+    },
+  });
+  const advogado = modelosQuery.data?.advogado ?? false;
+  const modelos = modelosQuery.data?.modelos ?? [];
+  const carregando = modelosQuery.isPending;
+  const erroExibido = erro || modelosQuery.data?.erro || modelosQuery.error?.message || "";
 
   async function recarregar() {
-    const resultado = await carregar();
-    setAdvogado(resultado.advogado);
-    setModelos(resultado.modelos);
-    setErro(resultado.erro);
+    const resultado = await modelosQuery.refetch();
+    if (resultado.error) throw resultado.error;
+    setErro("");
   }
 
   async function criar(evento: FormEvent<HTMLFormElement>) {
@@ -124,7 +110,7 @@ export default function ModelosPage() {
           <Button asChild variant="outline"><Link href="/processos">Voltar</Link></Button>
         </header>
 
-        {erro && <p role="alert" className="text-destructive">{erro}</p>}
+        {erroExibido && <p role="alert" className="text-destructive">{erroExibido}</p>}
         {mensagem && <p role="status">{mensagem}</p>}
         {carregando && <p role="status">Carregando…</p>}
 

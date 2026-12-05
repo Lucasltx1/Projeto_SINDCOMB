@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,32 +39,20 @@ function formatarData(valor?: string | null): string | null {
 }
 
 export default function ProcessoDetalhe({processoId}: {processoId: string}) {
-  const [processo, setProcesso] = useState<ProcessoDetalhe | null>(null);
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState("");
-
-  useEffect(() => {
-    let ativo = true;
-    fetch(`${API_URL}/api/v1/processos/${encodeURIComponent(processoId)}`, {
-      credentials: "include",
-    })
-      .then(async (resposta) => {
-        const dados = await resposta.json();
-        if (!resposta.ok) throw new Error(dados.detail ?? "Não foi possível carregar o processo.");
-        if (ativo) {
-          setErro("");
-          setProcesso(dados);
-        }
-      })
-      .catch((error: unknown) => {
-        if (ativo) setErro(error instanceof Error ? error.message : "Falha de conexão com a API.");
-      })
-      .finally(() => {
-        if (ativo) setCarregando(false);
+  const processoQuery = useQuery({
+    queryKey: ["processos", processoId],
+    queryFn: async (): Promise<ProcessoDetalhe> => {
+      const resposta = await fetch(`${API_URL}/api/v1/processos/${encodeURIComponent(processoId)}`, {
+        credentials: "include",
       });
-
-    return () => { ativo = false; };
-  }, [processoId]);
+      const dados = await resposta.json();
+      if (!resposta.ok) throw new Error(dados.detail ?? "Não foi possível carregar o processo.");
+      return dados as ProcessoDetalhe;
+    },
+  });
+  const processo = processoQuery.data ?? null;
+  const carregando = processoQuery.isPending;
+  const erro = processoQuery.error?.message ?? "";
 
   return (
     <main className="min-h-screen px-6 py-10 sm:px-10">

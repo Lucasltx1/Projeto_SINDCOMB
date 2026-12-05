@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,31 +16,83 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import type { AuditoriaEvento, Comentario, Documento, ModeloPeticao, Peticao, Prazo, Processo, ResponsavelPrazo, Sincronizacao, StatusProcesso, VersaoPeticao } from "@/lib/api";
+import type { Documento, Peticao, StatusProcesso } from "@/lib/api";
 
 const statusProcesso: StatusProcesso[] = ["novo","em_acompanhamento","aguardando_prazo","suspenso","encerrado"];
 const transicoes: Record<string, string[]> = {rascunho:["em_revisao"],em_revisao:["aprovada","rejeitada"],rejeitada:["em_revisao"],aprovada:["protocolada"],protocolada:[]};
 const dataLocal = (value:string) => new Date(value).toLocaleString("pt-BR");
 
 export default function GestaoProcessoPage({params}:{params:Promise<{numeroProcesso:string}>}) {
-  const [processoId,setProcessoId]=useState("");const [processo,setProcesso]=useState<Processo|null>(null);const [advogado,setAdvogado]=useState(false);
-  const [comentarios,setComentarios]=useState<Comentario[]>([]);const [documentos,setDocumentos]=useState<Documento[]>([]);const [prazos,setPrazos]=useState<Prazo[]>([]);const [responsaveis,setResponsaveis]=useState<ResponsavelPrazo[]>([]);const [peticoes,setPeticoes]=useState<Peticao[]>([]);const [modelos,setModelos]=useState<ModeloPeticao[]>([]);const [auditoria,setAuditoria]=useState<AuditoriaEvento[]>([]);const [sincronizacoes,setSincronizacoes]=useState<Sincronizacao[]>([]);
+  const [processoId,setProcessoId]=useState("");
   const [comentario,setComentario]=useState("");const [movimento,setMovimento]=useState("");const [prazoDesc,setPrazoDesc]=useState("");const [prazoData,setPrazoData]=useState("");const [responsavel,setResponsavel]=useState("");const [conteudoPeticao,setConteudoPeticao]=useState("");const [tipoPeticao,setTipoPeticao]=useState("");const [modelo,setModelo]=useState("");
-  const [peticaoEditando,setPeticaoEditando]=useState<number|null>(null);const [conteudoEditado,setConteudoEditado]=useState("");const [versoes,setVersoes]=useState<Record<number,VersaoPeticao[]>>({});const [peticaoAnexo,setPeticaoAnexo]=useState("");
-  const [erro,setErro]=useState("");const [mensagem,setMensagem]=useState("");const [carregando,setCarregando]=useState(true);
+  const [peticaoEditando,setPeticaoEditando]=useState<number|null>(null);const [conteudoEditado,setConteudoEditado]=useState("");const [versoesSolicitadas,setVersoesSolicitadas]=useState<number[]>([]);const [peticaoAnexo,setPeticaoAnexo]=useState("");
+  const [erro,setErro]=useState("");const [mensagem,setMensagem]=useState("");
 
-  const carregar = useCallback(async (id:string) => {
-    setErro("");
-    try {
-      const perfil=await api.auth.perfil();const [p,ds,ps,pts]=await Promise.all([api.processos.obter(id),api.documentos.listar(id),api.prazos.doProcesso(id),api.peticoes.listar(id)]);const cs=perfil.papel==="advogado"?await api.comentarios.listar(id):[];
-      setProcesso(p);setComentarios(cs);setDocumentos(ds);setPrazos(ps);setPeticoes(pts);setAdvogado(perfil.papel==="advogado");
-      const [aud,sync]=await Promise.all([api.processos.auditoria(id,{limite:50}),api.processos.sincronizacoes(id,50)]);setAuditoria(aud.itens);setSincronizacoes(sync);
-      if(perfil.papel==="advogado") {const [rs,ms]=await Promise.all([api.prazos.responsaveis(id),api.peticoes.listarModelos()]);setResponsaveis(rs);setModelos(ms);}
-    } catch(e) {setErro(e instanceof Error?e.message:"Não foi possível carregar os dados do processo.");}
-    finally {setCarregando(false);}
-  },[]);
-  useEffect(()=>{let vivo=true;void params.then(({numeroProcesso:id})=>{if(vivo){setProcessoId(id);void carregar(id);}});return()=>{vivo=false;};},[params,carregar]);
-  async function acao(fn:()=>Promise<unknown>,ok:string){setErro("");setMensagem("");try{await fn();setMensagem(ok);if(processoId)await carregar(processoId);}catch(e){setErro(e instanceof Error?e.message:"A operação não foi concluída.");}}
+  const processoQuery = useQuery({
+    queryKey: ["processo-gestao", processoId],
+    enabled: Boolean(processoId),
+    queryFn: async () => {
+      const perfil = await api.auth.perfil();
+      const [processo, documentos, prazos, peticoes] = await Promise.all([
+        api.processos.obter(processoId),
+        api.documentos.listar(processoId),
+        api.prazos.doProcesso(processoId),
+        api.peticoes.listar(processoId),
+      ]);
+      const comentarios = perfil.papel === "advogado" ? await api.comentarios.listar(processoId) : [];
+      const [auditoria, sincronizacoes] = await Promise.all([
+        api.processos.auditoria(processoId, { limite: 50 }),
+        api.processos.sincronizacoes(processoId, 50),
+      ]);
+      let responsaveis: Awaited<ReturnType<typeof api.prazos.responsaveis>> = [];
+      let modelos: Awaited<ReturnType<typeof api.peticoes.listarModelos>> = [];
+      if (perfil.papel === "advogado") {
+        [responsaveis, modelos] = await Promise.all([
+          api.prazos.responsaveis(processoId),
+          api.peticoes.listarModelos(),
+        ]);
+      }
+      return {
+        processo,
+        advogado: perfil.papel === "advogado",
+        comentarios,
+        documentos,
+        prazos,
+        peticoes,
+        auditoria: auditoria.itens,
+        sincronizacoes,
+        responsaveis,
+        modelos,
+      };
+    },
+  });
+  const processo = processoQuery.data?.processo ?? null;
+  const advogado = processoQuery.data?.advogado ?? false;
+  const comentarios = processoQuery.data?.comentarios ?? [];
+  const documentos = processoQuery.data?.documentos ?? [];
+  const prazos = processoQuery.data?.prazos ?? [];
+  const peticoes = processoQuery.data?.peticoes ?? [];
+  const auditoria = processoQuery.data?.auditoria ?? [];
+  const sincronizacoes = processoQuery.data?.sincronizacoes ?? [];
+  const responsaveis = processoQuery.data?.responsaveis ?? [];
+  const modelos = processoQuery.data?.modelos ?? [];
+  const carregando = !processoId || processoQuery.isPending;
+  const queryError = processoQuery.error?.message ?? "";
+  const versoesQueries = useQueries({
+    queries: peticoes.map((peticao) => ({
+      queryKey: ["peticoes", "versoes", peticao.id_peticao],
+      queryFn: () => api.peticoes.versoes(peticao.id_peticao),
+      enabled: versoesSolicitadas.includes(peticao.id_peticao),
+    })),
+  });
+  const versoes = Object.fromEntries(
+    peticoes.map((peticao, index) => [peticao.id_peticao, versoesQueries[index]?.data]),
+  );
+  const erroExibido = erro || queryError
+    || versoesQueries.find((query) => query.error)?.error?.message
+    || "";
+  useEffect(()=>{let vivo=true;void params.then(({numeroProcesso:id})=>{if(vivo)setProcessoId(id);});return()=>{vivo=false;};},[params]);
+  async function acao(fn:()=>Promise<unknown>,ok:string){setErro("");setMensagem("");try{await fn();setMensagem(ok);const resultado=await processoQuery.refetch();if(resultado.error)throw resultado.error;}catch(e){setErro(e instanceof Error?e.message:"A operação não foi concluída.");}}
   async function enviarComentario(e:FormEvent){e.preventDefault();await acao(()=>api.comentarios.criar(processoId,comentario),"Comentário publicado.");setComentario("");}
   async function enviarMovimento(e:FormEvent){e.preventDefault();await acao(()=>api.processos.registrarMovimentacao(processoId,{texto:movimento}),"Movimentação registrada.");setMovimento("");}
   async function criarPrazo(e:FormEvent){e.preventDefault();await acao(()=>api.prazos.criar(processoId,{descricao:prazoDesc,data_vencimento:prazoData,id_usuario_responsavel:responsavel?Number(responsavel):null}),"Prazo criado.");setPrazoDesc("");setPrazoData("");setResponsavel("");}
@@ -50,7 +103,7 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
 
   return <main className="min-h-screen px-6 py-10 sm:px-10"><section className="mx-auto max-w-6xl space-y-8">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold">Gestão do processo</h1><p className="text-sm text-muted-foreground">{processo?.dados.numero??processoId}</p></div><div className="flex gap-2"><Button asChild variant="outline"><Link href={`/processos/${encodeURIComponent(processoId)}`}>Detalhes</Link></Button><Button asChild variant="outline"><Link href="/processos">Processos</Link></Button></div></header>
-    {carregando&&<p role="status">Carregando dados…</p>}{erro&&<p role="alert" className="text-sm text-destructive">{erro}</p>}{mensagem&&<p role="status" className="text-sm">{mensagem}</p>}
+    {carregando&&<p role="status">Carregando dados…</p>}{erroExibido&&<p role="alert" className="text-sm text-destructive">{erroExibido}</p>}{mensagem&&<p role="status" className="text-sm">{mensagem}</p>}
     {processo&&<>
       <section className="grid gap-4 rounded-lg border p-4 md:grid-cols-2">
         <div>
@@ -293,14 +346,9 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={async () => {
-                    try {
-                      const lista = await api.peticoes.versoes(peticao.id_peticao);
-                      setVersoes((atuais) => ({ ...atuais, [peticao.id_peticao]: lista }));
-                    } catch (error) {
-                      setErro(error instanceof Error ? error.message : "Falha ao carregar versões.");
-                    }
-                  }}
+                  onClick={() => setVersoesSolicitadas((atuais) =>
+                    atuais.includes(peticao.id_peticao) ? atuais : [...atuais, peticao.id_peticao]
+                  )}
                 >
                   Versões
                 </Button>
