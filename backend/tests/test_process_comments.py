@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
+import httpx
+from openai import APIConnectionError
 from sqlalchemy import BigInteger, create_engine, select
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
@@ -27,7 +29,7 @@ from app.modulos.processos.recursos_schemas import (
     ComentarioProcessoEntrada,
 )
 from app.modulos.processos.repository import conceder_acesso_edicao_se_ausente, obter
-from app.modulos.processos.schemas import ProcessoCandidato
+from app.modulos.processos.schemas import MovimentacaoPublica, ProcessoCandidato
 from app.modulos.processos.status_service import ResultadoTriagemModelo
 from app.modulos.processos.security import hash_password
 
@@ -268,6 +270,58 @@ class TestComentariosProcessuais(unittest.TestCase):
         )
         self.assertEqual(comentarios[0].conteudo, "Verificar documento juntado.")
         self.assertEqual(comentarios[0].autor, "Advogado Um")
+
+    def test_triage_adds_process_for_review_when_local_ml_is_unavailable(self):
+        candidato = ProcessoCandidato(
+            numero="0000002-00.2026.8.19.0001",
+            origem_dados="djen",
+            movimentacoes_publicas=[
+                MovimentacaoPublica(texto="Publicação para ciência.", fonte_dados="djen")
+            ],
+        )
+        consulta = ConsultaProcessual(
+            processo=candidato,
+            fonte="djen",
+            fontes_consultadas=("datajud", "djen"),
+            consultado_em=datetime.now(timezone.utc),
+        )
+        erro_ml = APIConnectionError(
+            message="Connection refused",
+            request=httpx.Request("POST", "http://localhost:8000/v1/chat/completions"),
+        )
+
+        with (
+            patch.object(triagem_service, "alias_datajud_por_numero", return_value="tjrj"),
+            patch.object(
+                triagem_service,
+                "consultar_por_numero",
+                new=AsyncMock(return_value=consulta),
+            ),
+            patch.object(
+                triagem_service,
+                "classificar_interesse",
+                new=AsyncMock(side_effect=erro_ml),
+            ),
+            patch.object(triagem_service, "obter_por_numero", return_value=None),
+            patch.object(triagem_service, "adicionar") as adicionar,
+        ):
+            asyncio.run(
+                triagem_service.executar_triagem(
+                    candidato.numero,
+                    int(self.advogado_um.id),
+                    self.sessao,
+                )
+            )
+
+        registro = adicionar.call_args.args[1]
+        self.assertEqual(registro.triagem.relevancia, "revisar")
+        self.assertEqual(registro.triagem.confianca, 0)
+        self.assertIn("revisão humana", registro.triagem.justificativa)
+        self.assertEqual(len(registro.movimentacoes), 1)
+        self.assertEqual(registro.movimentacoes[0].texto, "Publicação para ciência.")
+        self.assertEqual(registro.movimentacoes[0].resumo, "Publicação para ciência.")
+        self.assertEqual(registro.movimentacoes[0].categoria, "outro")
+        self.assertTrue(registro.movimentacoes[0].requer_atencao)
 
     def test_triage_request_enqueues_job_and_hides_it_from_other_lawyers(self):
         candidato = ProcessoCandidato(numero="0000001-00.2026.8.19.0001")

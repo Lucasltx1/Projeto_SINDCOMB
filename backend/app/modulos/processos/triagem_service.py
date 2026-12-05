@@ -24,7 +24,13 @@ from .repository import (
     conceder_acesso_edicao_se_ausente,
     obter_por_numero,
 )
-from .schemas import HistoricoStatus, MovimentacaoPublica, ProcessoRegistro, ResultadoTriagem
+from .schemas import (
+    HistoricoStatus,
+    MovimentacaoPublica,
+    MovimentacaoRegistro,
+    ProcessoRegistro,
+    ResultadoTriagem,
+)
 from .status_service import (
     classificar_interesse,
     interpretar_movimentacao_publica,
@@ -42,6 +48,22 @@ MENSAGEM_FALHA = "Não foi possível concluir a consulta. Tente novamente mais t
 
 class ErroTriagem(RuntimeError):
     """Falha processual segura para exibição ao usuário."""
+
+
+def _movimentacao_sem_ml(
+    evento: MovimentacaoPublica, fonte_padrao: str
+) -> MovimentacaoRegistro:
+    fonte = evento.fonte_dados or fonte_padrao
+    return MovimentacaoRegistro(
+        texto=evento.texto,
+        resumo=evento.texto,
+        categoria="outro",
+        requer_atencao=True,
+        fonte_url=evento.fonte_url,
+        fonte_dados=fonte,
+        data_fonte=evento.data_fonte,
+        registrada_por="DJEN/CNJ" if fonte == "djen" else "DataJud",
+    )
 
 
 async def executar_triagem(numero: str, usuario_id: int, sessao: Session) -> str:
@@ -71,40 +93,71 @@ async def executar_triagem(numero: str, usuario_id: int, sessao: Session) -> str
         return MENSAGEM_CONCLUIDA
 
     dados = consulta.processo
+    ml_indisponivel = False
     try:
         triagem_modelo = await classificar_interesse(dados.model_dump(mode="json"))
-        eventos_publicos = dados.movimentacoes_publicas
-        if not eventos_publicos and dados.ultima_movimentacao:
-            eventos_publicos = [
-                MovimentacaoPublica(
-                    texto=dados.ultima_movimentacao,
-                    fonte_url=dados.fonte_url,
-                    fonte_dados=dados.origem_dados,
-                )
-            ]
-        eventos_recentes = sorted(
-            eventos_publicos,
-            key=lambda evento: evento.data_fonte or datetime.min.replace(tzinfo=timezone.utc),
-            reverse=True,
-        )[:10]
-        movimentos = [
-            await interpretar_movimentacao_publica(evento, dados.origem_dados or "datajud")
-            for evento in sorted(
-                eventos_recentes,
-                key=lambda evento: evento.data_fonte or datetime.min.replace(tzinfo=timezone.utc),
-            )
-        ]
-    except (APIConnectionError, APIError, ValidationError, ValueError) as erro:
-        if isinstance(erro, APIConnectionError):
-            raise ErroTriagem("O serviço local de ML está indisponível.") from erro
+        triagem = ResultadoTriagem.model_validate(triagem_modelo.model_dump())
+    except APIConnectionError:
+        logger.warning(
+            "Serviço local de ML indisponível; processo será encaminhado para revisão."
+        )
+        ml_indisponivel = True
+        triagem = ResultadoTriagem(
+            relevancia="revisar",
+            justificativa="Triagem automática indisponível; revisão humana necessária.",
+            evidencias=[],
+            confianca=0,
+        )
+    except (APIError, ValidationError, ValueError) as erro:
         raise ErroTriagem(
             "Não foi possível obter uma resposta estruturada do modelo local."
         ) from erro
 
+    eventos_publicos = dados.movimentacoes_publicas
+    if not eventos_publicos and dados.ultima_movimentacao:
+        eventos_publicos = [
+            MovimentacaoPublica(
+                texto=dados.ultima_movimentacao,
+                fonte_url=dados.fonte_url,
+                fonte_dados=dados.origem_dados,
+            )
+        ]
+    eventos_recentes = sorted(
+        eventos_publicos,
+        key=lambda evento: evento.data_fonte or datetime.min.replace(tzinfo=timezone.utc),
+        reverse=True,
+    )[:10]
+    movimentos = []
+    for evento in sorted(
+        eventos_recentes,
+        key=lambda evento: evento.data_fonte or datetime.min.replace(tzinfo=timezone.utc),
+    ):
+        if ml_indisponivel:
+            movimentos.append(
+                _movimentacao_sem_ml(evento, dados.origem_dados or "datajud")
+            )
+            continue
+        try:
+            movimentos.append(
+                await interpretar_movimentacao_publica(evento, dados.origem_dados or "datajud")
+            )
+        except APIConnectionError:
+            logger.warning(
+                "Serviço local de ML indisponível ao interpretar movimentação; revisão necessária."
+            )
+            ml_indisponivel = True
+            movimentos.append(
+                _movimentacao_sem_ml(evento, dados.origem_dados or "datajud")
+            )
+        except (APIError, ValidationError, ValueError) as erro:
+            raise ErroTriagem(
+                "Não foi possível obter uma resposta estruturada do modelo local."
+            ) from erro
+
     registro = ProcessoRegistro(
         id="0",
         dados=dados,
-        triagem=ResultadoTriagem.model_validate(triagem_modelo.model_dump()),
+        triagem=triagem,
         criado_por=str(usuario_id),
         movimentacoes=movimentos,
         historico_status=[
