@@ -32,7 +32,7 @@ const dataLocal = (value:string) => new Date(value).toLocaleString("pt-BR");
 
 export default function GestaoProcessoPage({params}:{params:Promise<{numeroProcesso:string}>}) {
   const [processoId,setProcessoId]=useState("");
-  const [comentario,setComentario]=useState("");const [movimento,setMovimento]=useState("");const [prazoDesc,setPrazoDesc]=useState("");const [prazoData,setPrazoData]=useState("");const [responsavel,setResponsavel]=useState("");const [tipoPeticao,setTipoPeticao]=useState("");const [modelo,setModelo]=useState("");const [dialogCriarPeticao,setDialogCriarPeticao]=useState(false);
+  const [comentario,setComentario]=useState("");const [movimento,setMovimento]=useState("");const [prazoDesc,setPrazoDesc]=useState("");const [prazoData,setPrazoData]=useState("");const [responsavel,setResponsavel]=useState("");const [nomePeticao,setNomePeticao]=useState("");const [tipoPeticao,setTipoPeticao]=useState("");const [modelo,setModelo]=useState("");const [dialogCriarPeticao,setDialogCriarPeticao]=useState(false);const [peticaoRenomeando,setPeticaoRenomeando]=useState<number|null>(null);const [novoNomePeticao,setNovoNomePeticao]=useState("");
   const [versoesSolicitadas,setVersoesSolicitadas]=useState<number[]>([]);const [peticaoAnexo,setPeticaoAnexo]=useState("");
   const [erro,setErro]=useState("");const [mensagem,setMensagem]=useState("");
 
@@ -110,7 +110,8 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
   async function enviarMovimento(e:FormEvent){e.preventDefault();if(await acao(()=>api.processos.registrarMovimentacao(processoId,{texto:movimento},csrfToken),"Movimentação registrada."))setMovimento("");}
   async function criarPrazo(e:FormEvent){e.preventDefault();if(await acao(()=>api.prazos.criar(processoId,{descricao:prazoDesc,data_vencimento:prazoData,id_usuario_responsavel:responsavel?Number(responsavel):null},csrfToken),"Prazo criado.")){setPrazoDesc("");setPrazoData("");setResponsavel("");}}
   async function criarPeticao(e:FormEvent){e.preventDefault();if(modelo){setDialogCriarPeticao(true);return;}await efetivarCriacaoPeticao();}
-  async function efetivarCriacaoPeticao(){const input=modelo?{id_modelo:Number(modelo)}:{tipo:tipoPeticao,conteudo_json:{type:"doc",content:[{type:"paragraph"}]}};if(await acao(()=>api.peticoes.criar(processoId,input,csrfToken),"Petição criada como rascunho.")){setTipoPeticao("");setModelo("");setDialogCriarPeticao(false);}}
+  async function efetivarCriacaoPeticao(){const input={...(modelo?{id_modelo:Number(modelo)}:{tipo:tipoPeticao,conteudo_json:{type:"doc",content:[{type:"paragraph"}]}}),...(nomePeticao.trim()?{nome:nomePeticao.trim()}:{})};if(await acao(()=>api.peticoes.criar(processoId,input,csrfToken),"Petição criada como rascunho.")){setTipoPeticao("");setNomePeticao("");setModelo("");setDialogCriarPeticao(false);}}
+  async function renomearPeticao(id:number){const nome=novoNomePeticao.trim();if(nome.length<2){setErro("O nome deve ter pelo menos 2 caracteres.");return;}if(await acao(()=>api.peticoes.atualizar(id,{nome},csrfToken),"Nome da petição atualizado.")){setPeticaoRenomeando(null);setNovoNomePeticao("");}}
   async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();const form=e.currentTarget;const arquivo=(new FormData(form).get("arquivo")) as File|null;if(arquivo&&await acao(()=>api.documentos.enviar(processoId,arquivo,csrfToken,peticaoAnexo?Number(peticaoAnexo):undefined),"Documento enviado.")){form.reset();setPeticaoAnexo("");}}
   async function baixarDocumento(d:Documento){try{const blob=await api.documentos.baixar(d.id_documento);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=d.nome;a.click();URL.revokeObjectURL(url);}catch(e){setErro(e instanceof Error?e.message:"Falha no download.");}}
   async function exportar(id:number,formato:"pdf"|"docx"){try{const blob=await api.peticoes.exportar(id,formato);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`peticao_${id}.${formato}`;a.click();URL.revokeObjectURL(url);}catch(e){setErro(e instanceof Error?e.message:"Falha ao exportar petição.");}}
@@ -344,10 +345,10 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
             <div className="flex flex-wrap justify-between gap-2">
               <div>
                 <p className="font-medium">
-                  {peticao.tipo} · {peticao.status.replaceAll("_", " ")}
+                  {peticao.nome || peticao.tipo} · {peticao.status.replaceAll("_", " ")}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Versão {peticao.versao_atual} · {peticao.descricao ?? "Sem descrição"}
+                  {peticao.tipo} · Versão {peticao.versao_atual} · {peticao.descricao ?? "Sem descrição"}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -367,14 +368,51 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                   Versões
                 </Button>
                 {advogado && ["rascunho", "rejeitada"].includes(peticao.status) && (
-                  <Button asChild size="sm" variant="outline">
-                    <Link href={`/editor-peticao?peticaoId=${peticao.id_peticao}`}>
-                      Editar
-                    </Link>
-                  </Button>
+                  <>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/editor-peticao?peticaoId=${peticao.id_peticao}`}>
+                        Editar
+                      </Link>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setPeticaoRenomeando(peticao.id_peticao);
+                        setNovoNomePeticao(peticao.nome || peticao.tipo);
+                      }}
+                    >
+                      Renomear
+                    </Button>
+                  </>
                 )}
               </div>
             </div>
+            {peticaoRenomeando === peticao.id_peticao && (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="grid gap-1">
+                  <Label htmlFor={`nome-peticao-${peticao.id_peticao}`}>Nome da petição</Label>
+                  <Input
+                    id={`nome-peticao-${peticao.id_peticao}`}
+                    required
+                    minLength={2}
+                    maxLength={150}
+                    value={novoNomePeticao}
+                    onChange={(evento) => setNovoNomePeticao(evento.target.value)}
+                  />
+                </div>
+                <Button size="sm" onClick={() => void renomearPeticao(peticao.id_peticao)}>
+                  Salvar nome
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPeticaoRenomeando(null)}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            )}
 
             {versoes[peticao.id_peticao]?.map((versao) => (
               <p key={versao.id_versao} className="text-sm text-muted-foreground">
@@ -426,6 +464,13 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                 ))}
               </SelectContent>
             </Select>
+            <Input
+              minLength={2}
+              maxLength={150}
+              placeholder="Nome da petição (opcional)"
+              value={nomePeticao}
+              onChange={(evento) => setNomePeticao(evento.target.value)}
+            />
             {!modelo && (
               <Input
                 required

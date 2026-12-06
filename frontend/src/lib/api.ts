@@ -88,6 +88,7 @@ export type Documento = {
 
 export type Peticao = {
   id_peticao: number;
+  nome?: string | null;
   tipo: string;
   status: "rascunho" | "em_revisao" | "aprovada" | "rejeitada" | "protocolada" | string;
   versao_atual: number;
@@ -326,7 +327,13 @@ const api = {
       }),
     criar: (
       processoId: string,
-      payload: { id_modelo?: number; tipo?: string; conteudo?: string; conteudo_json?: JSONContent },
+      payload: {
+        id_modelo?: number;
+        nome?: string;
+        tipo?: string;
+        conteudo?: string;
+        conteudo_json?: JSONContent;
+      },
       csrfToken: string,
     ) =>
       request<Peticao>(`/api/v1/processos/${encodeURIComponent(processoId)}/peticoes`, {

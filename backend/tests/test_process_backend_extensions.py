@@ -38,6 +38,7 @@ from app.modulos.processos.recursos_schemas import (
     PeticaoComentarioAtualizacao,
     PeticaoConteudoTiptapEntrada,
     ModeloPeticaoEntrada,
+    PeticaoAtualizacao,
     PeticaoProtocoloEntrada,
     PeticaoRevisorEntrada,
     SugestaoPrazoConfirmacao,
@@ -637,6 +638,29 @@ class TestExtensoesBackendProcessual(unittest.TestCase):
             select(VersaoPeticaoDB).where(VersaoPeticaoDB.id_peticao == 9)
         )
         self.assertEqual(versao.conteudo, "Processo 0000001-00.2026.8.19.0001")
+
+    def test_petition_can_be_renamed_through_update_api(self):
+        self.sessao.add(
+            PeticaoDB(
+                id_peticao=81,
+                id_processo=10,
+                id_usuario=1,
+                nome="Nome antigo",
+                tipo="Manifestação",
+                status="rascunho",
+            )
+        )
+        self.sessao.commit()
+
+        atualizada = peticoes_router.atualizar_peticao(
+            81,
+            PeticaoAtualizacao(nome="Manifestação sobre documentos"),
+            self.advogada_um,
+            self.sessao,
+        )
+
+        self.assertEqual(atualizada.nome, "Manifestação sobre documentos")
+        self.assertEqual(self.sessao.get(PeticaoDB, 81).nome, "Manifestação sobre documentos")
 
     def test_tiptap_export_preserves_rich_blocks_and_marks(self):
         documento_json = {
