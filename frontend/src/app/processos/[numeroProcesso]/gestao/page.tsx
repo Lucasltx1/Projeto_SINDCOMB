@@ -369,7 +369,7 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                 {advogado && ["rascunho", "rejeitada"].includes(peticao.status) && (
                   <Button asChild size="sm" variant="outline">
                     <Link href={`/editor-peticao?peticaoId=${peticao.id_peticao}`}>
-                      Editar no Tiptap
+                      Editar
                     </Link>
                   </Button>
                 )}
