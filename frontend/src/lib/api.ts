@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import { getApiBaseUrl } from "./api-url";
 
 export type PapelUsuario = "administrador" | "advogado" | "visualizador";
 export type StatusPrazo = "pendente" | "concluido" | "cancelado";
@@ -138,8 +139,6 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers ?? {});
   const method = (init.method ?? "GET").toUpperCase();
@@ -147,7 +146,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
     credentials: "include",
     headers,
@@ -173,7 +172,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 async function requestFile(path: string, init: RequestInit = {}): Promise<Blob> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
     credentials: "include",
   });

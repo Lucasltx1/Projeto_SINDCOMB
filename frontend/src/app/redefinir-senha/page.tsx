@@ -5,8 +5,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { getApiBaseUrl } from "@/lib/api-url";
 
 export default function RedefinirSenhaPage() {
   const [token, setToken] = useState("");
@@ -40,7 +39,7 @@ export default function RedefinirSenhaPage() {
 
     setCarregando(true);
     try {
-      const resposta = await fetch(`${API_URL}/api/v1/auth/redefinir-senha`, {
+      const resposta = await fetch(`${getApiBaseUrl()}/api/v1/auth/redefinir-senha`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, nova_senha: novaSenha }),

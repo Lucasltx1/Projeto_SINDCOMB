@@ -9,9 +9,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import { getApiBaseUrl } from "@/lib/api-url";
 import type { Processo } from "@/lib/api";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 function formatarData(valor?: string | null): string | null {
   if (!valor) return null;
@@ -122,7 +121,7 @@ export default function ProcessosPage() {
     setAcaoEmAndamento(processo.id);
     const acao = processo.arquivado ? "desarquivar" : "arquivar";
     try {
-      const resposta = await fetch(`${API_URL}/api/v1/processos/${processo.id}/${acao}`, {
+      const resposta = await fetch(`${getApiBaseUrl()}/api/v1/processos/${processo.id}/${acao}`, {
         method: "POST",
         credentials: "include",
         headers: { "X-CSRF-Token": csrfToken },
@@ -145,7 +144,7 @@ export default function ProcessosPage() {
     setMensagem("");
     setSincronizando(true);
     try {
-      const resposta = await fetch(`${API_URL}/api/v1/processos/sincronizar`, {
+      const resposta = await fetch(`${getApiBaseUrl()}/api/v1/processos/sincronizar`, {
         method: "POST",
         credentials: "include",
         headers: { "X-CSRF-Token": csrfToken },

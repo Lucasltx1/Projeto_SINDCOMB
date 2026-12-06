@@ -11,10 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { getApiBaseUrl } from "@/lib/api-url";
 import type { UsuarioPerfil } from "@/lib/api";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 type Advogado = {
   id: string;
@@ -66,7 +64,7 @@ async function requisicao<T>(
   caminho: string,
   opcoes: RequestInit = {}
 ): Promise<T> {
-  const resposta = await fetch(`${API_URL}${caminho}`, {
+  const resposta = await fetch(`${getApiBaseUrl()}${caminho}`, {
     ...opcoes,
     credentials: "include",
     cache: "no-store",

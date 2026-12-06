@@ -6,8 +6,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { getApiBaseUrl } from "@/lib/api-url";
 
 type Usuario = { nome: string; papel: string; primeiro_acesso: boolean };
 
@@ -27,7 +26,7 @@ export default function LoginPage() {
     setErro("");
     setCarregando(true);
     try {
-      const resposta = await fetch(`${API_URL}/api/v1/auth/login`, {
+      const resposta = await fetch(`${getApiBaseUrl()}/api/v1/auth/login`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -56,7 +55,7 @@ export default function LoginPage() {
     }
     setCarregando(true);
     try {
-      const resposta = await fetch(`${API_URL}/api/v1/auth/alterar-senha`, {
+      const resposta = await fetch(`${getApiBaseUrl()}/api/v1/auth/alterar-senha`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -85,7 +84,7 @@ export default function LoginPage() {
     setErro("");
     setCarregando(true);
     try {
-      const resposta = await fetch(`${API_URL}/api/v1/auth/logout`, {
+      const resposta = await fetch(`${getApiBaseUrl()}/api/v1/auth/logout`, {
         method: "POST",
         credentials: "include",
         headers: { "X-CSRF-Token": csrfToken },

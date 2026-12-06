@@ -6,9 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Movimentacao } from "../../../../types/processo";
+import { getApiBaseUrl } from "@/lib/api-url";
 import LinhaDoTempo from "./linhaDoTempo";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 type ProcessoDetalhe = {
   id: string;
@@ -42,7 +41,7 @@ export default function ProcessoDetalhe({processoId}: {processoId: string}) {
   const processoQuery = useQuery({
     queryKey: ["processos", processoId],
     queryFn: async (): Promise<ProcessoDetalhe> => {
-      const resposta = await fetch(`${API_URL}/api/v1/processos/${encodeURIComponent(processoId)}`, {
+      const resposta = await fetch(`${getApiBaseUrl()}/api/v1/processos/${encodeURIComponent(processoId)}`, {
         credentials: "include",
       });
       const dados = await resposta.json();
