@@ -44,6 +44,7 @@ from app.modulos.processos.recursos_schemas import (
 )
 from app.modulos.processos.schemas import MovimentacaoPublica
 from app.modulos.processos.security import hash_password
+from app.modulos.processos.recursos_service import gerar_docx_tiptap, gerar_pdf_tiptap
 from app.modulos.processos.sugestoes_prazo_service import sugerir_prazos_de_movimentacoes
 from app.main import app
 
@@ -636,6 +637,94 @@ class TestExtensoesBackendProcessual(unittest.TestCase):
             select(VersaoPeticaoDB).where(VersaoPeticaoDB.id_peticao == 9)
         )
         self.assertEqual(versao.conteudo, "Processo 0000001-00.2026.8.19.0001")
+
+    def test_tiptap_export_preserves_rich_blocks_and_marks(self):
+        documento_json = {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "heading",
+                    "attrs": {"level": 2, "textAlign": "center"},
+                    "content": [{"type": "text", "text": "Petição rica"}],
+                },
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {"type": "text", "text": "Negrito", "marks": [{"type": "bold"}]},
+                        {"type": "text", "text": " e itálico", "marks": [{"type": "italic"}]},
+                        {
+                            "type": "text",
+                            "text": " link",
+                            "marks": [
+                                {"type": "bold"},
+                                {"type": "link", "attrs": {"href": "https://example.com"}},
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "<script>alert(1)</script>",
+                            "marks": [
+                                {"type": "link", "attrs": {"href": "javascript:alert(1)"}}
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "type": "bulletList",
+                    "content": [
+                        {
+                            "type": "listItem",
+                            "content": [
+                                {
+                                    "type": "paragraph",
+                                    "content": [{"type": "text", "text": "Item de lista"}],
+                                }
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "type": "blockquote",
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [{"type": "text", "text": "Citação"}],
+                        }
+                    ],
+                },
+                {
+                    "type": "codeBlock",
+                    "content": [{"type": "text", "text": "trecho_codigo()"}],
+                },
+                {"type": "horizontalRule"},
+            ],
+        }
+
+        docx = Document(BytesIO(gerar_docx_tiptap(documento_json)))
+        self.assertEqual(docx.paragraphs[0].text, "Petição rica")
+        self.assertEqual(docx.paragraphs[0].style.name, "Heading 2")
+        self.assertEqual(docx.paragraphs[0].alignment, 1)
+        self.assertTrue(docx.paragraphs[1].runs[0].bold)
+        self.assertTrue(docx.paragraphs[1].runs[1].italic)
+        self.assertEqual(docx.paragraphs[2].text, "<script>alert(1)</script>")
+        self.assertEqual(docx.paragraphs[3].style.name, "List Bullet")
+        self.assertEqual(docx.paragraphs[4].paragraph_format.left_indent.inches, 0.5)
+        self.assertIn(
+            "https://example.com",
+            [rel.target_ref for rel in docx.part.rels.values() if rel.is_external],
+        )
+        self.assertNotIn(
+            "javascript:alert(1)",
+            [rel.target_ref for rel in docx.part.rels.values() if rel.is_external],
+        )
+        pdf = gerar_pdf_tiptap(documento_json)
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertGreater(len(pdf), 1500)
 
     def test_tiptap_content_rejects_non_documents_oversized_and_locked_petitions(self):
         with self.assertRaises(ValidationError):

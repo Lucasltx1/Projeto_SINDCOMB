@@ -49,7 +49,13 @@ from .recursos_schemas import (
     PeticaoStatusEntrada,
     VersaoPeticaoSaida,
 )
-from .recursos_service import gerar_docx, gerar_pdf, renderizar_modelo
+from .recursos_service import (
+    gerar_docx,
+    gerar_docx_tiptap,
+    gerar_pdf,
+    gerar_pdf_tiptap,
+    renderizar_modelo,
+)
 
 router = APIRouter(tags=["Petições"])
 
@@ -1115,17 +1121,20 @@ def exportar_peticao(
     if versao is None:
         raise HTTPException(status_code=404, detail="A petição ainda não possui conteúdo salvo.")
     documento = sessao.get(PeticaoConteudoTiptapDB, peticao_id)
-    conteudo_exportacao = (
-        _texto_documento_tiptap(documento.conteudo_json)
-        if documento is not None
-        else versao.conteudo
-    )
 
     if formato == "docx":
-        conteudo = gerar_docx(conteudo_exportacao)
+        conteudo = (
+            gerar_docx_tiptap(documento.conteudo_json)
+            if documento is not None
+            else gerar_docx(versao.conteudo)
+        )
         media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     else:
-        conteudo = gerar_pdf(conteudo_exportacao)
+        conteudo = (
+            gerar_pdf_tiptap(documento.conteudo_json)
+            if documento is not None
+            else gerar_pdf(versao.conteudo)
+        )
         media_type = "application/pdf"
     registrar_auditoria(
         sessao,
