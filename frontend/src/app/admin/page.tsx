@@ -8,6 +8,15 @@ import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
@@ -31,6 +40,10 @@ type Associado = {
   email: string | null;
   telefone: string | null;
 };
+
+type ExclusaoPendente =
+  | { tipo: "advogado"; registro: Advogado }
+  | { tipo: "associado"; registro: Associado };
 
 type FormAdvogado = {
   nome: string;
@@ -135,6 +148,7 @@ export default function AdminPage() {
 
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
+  const [exclusaoPendente, setExclusaoPendente] = useState<ExclusaoPendente | null>(null);
 
   const perfilQuery = useQuery({
     queryKey: ["auth", "perfil"],
@@ -264,12 +278,6 @@ export default function AdminPage() {
   }
 
   async function excluirAdvogado(advogado: Advogado) {
-    const confirmado = window.confirm(
-      `Deseja realmente excluir o advogado ${advogado.nome}?`
-    );
-
-    if (!confirmado) return;
-
     limparMensagens();
     setEnviando(true);
 
@@ -353,12 +361,6 @@ export default function AdminPage() {
   }
 
   async function excluirAssociado(associado: Associado) {
-    const confirmado = window.confirm(
-      `Deseja realmente excluir o associado ${associado.nome}?`
-    );
-
-    if (!confirmado) return;
-
     limparMensagens();
     setEnviando(true);
 
@@ -384,6 +386,17 @@ export default function AdminPage() {
       setErro(mensagemErro(falha));
     } finally {
       setEnviando(false);
+    }
+  }
+
+  async function confirmarExclusao() {
+    const pendente = exclusaoPendente;
+    setExclusaoPendente(null);
+
+    if (pendente?.tipo === "advogado") {
+      await excluirAdvogado(pendente.registro);
+    } else if (pendente?.tipo === "associado") {
+      await excluirAssociado(pendente.registro);
     }
   }
 
@@ -518,14 +531,13 @@ export default function AdminPage() {
 
           {editandoAdvogado && (
             <Label htmlFor="adv-ativo" className="flex items-center gap-2">
-              <input
-                type="checkbox"
+              <Checkbox
                 id="adv-ativo"
                 checked={formAdvogado.ativo}
-                onChange={(evento) =>
+                onCheckedChange={(checked) =>
                   setFormAdvogado({
                     ...formAdvogado,
-                    ativo: evento.target.checked,
+                    ativo: checked === true,
                   })
                 }
               />
@@ -599,7 +611,7 @@ export default function AdminPage() {
                     type="button"
                     variant="destructive"
                     disabled={enviando || !csrfToken}
-                    onClick={() => excluirAdvogado(advogado)}
+                    onClick={() => setExclusaoPendente({ tipo: "advogado", registro: advogado })}
                   >
                     Excluir
                   </Button>
@@ -746,7 +758,7 @@ export default function AdminPage() {
                     type="button"
                     variant="destructive"
                     disabled={enviando || !csrfToken}
-                    onClick={() => excluirAssociado(associado)}
+                    onClick={() => setExclusaoPendente({ tipo: "associado", registro: associado })}
                   >
                     Excluir
                   </Button>
@@ -767,6 +779,43 @@ export default function AdminPage() {
           Processos
         </Link>
       </footer>
+
+      <Dialog
+        open={exclusaoPendente !== null}
+        onOpenChange={(open) => {
+          if (!open) setExclusaoPendente(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirmar exclusão</DialogTitle>
+            <DialogDescription>
+              {exclusaoPendente?.tipo === "advogado"
+                ? `Deseja realmente excluir o advogado ${exclusaoPendente.registro.nome}?`
+                : exclusaoPendente?.tipo === "associado"
+                  ? `Deseja realmente excluir o associado ${exclusaoPendente.registro.nome}?`
+                  : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setExclusaoPendente(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={enviando}
+              onClick={() => void confirmarExclusao()}
+            >
+              Excluir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

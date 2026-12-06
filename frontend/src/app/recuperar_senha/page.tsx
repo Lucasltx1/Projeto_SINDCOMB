@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 
 function RecuperarSenhaFormulario() {
@@ -46,9 +48,9 @@ function RecuperarSenhaFormulario() {
         </CardHeader>
         <CardContent>
           <form className="grid gap-4" onSubmit={enviarSolicitacao}>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="email">
+            <Label className="grid gap-2 text-sm font-medium" htmlFor="email">
               E-mail
-              <input
+              <Input
                 id="email"
                 name="email"
                 type="email"
@@ -57,9 +59,9 @@ function RecuperarSenhaFormulario() {
                 maxLength={255}
                 value={email}
                 onChange={(evento) => setEmail(evento.target.value)}
-                className="h-10 rounded-md border border-input bg-background px-3 font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="font-normal"
               />
-            </label>
+            </Label>
             {mensagem && <p role="status" className="text-sm text-foreground">{mensagem}</p>}
             {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
             <Button type="submit" disabled={carregando}>
