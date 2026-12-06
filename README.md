@@ -110,11 +110,11 @@ Para iniciar os serviços em segundo plano:
 docker compose up --build -d
 ```
 
-O Compose inicia o frontend, o backend, o PostgreSQL e o Redis. O PostgreSQL e o Redis ficam em redes internas do Compose; suas portas não são publicadas no host.
+O Compose inicia o gateway, o frontend, o backend, o PostgreSQL e o Redis. O serviço de migrações atualiza o banco e provisiona a conta inicial antes de liberar a API. O PostgreSQL e o Redis ficam em redes internas do Compose; suas portas não são publicadas no host.
 
 Acesse:
 
-- Aplicação web: <http://localhost:3000>
+- Aplicação web e API na mesma origem: <http://localhost:3000> (rotas da API em `/api/v1/`).
 - API: <http://localhost:8000>
 - Swagger da API: <http://localhost:8000/docs>
 - ReDoc da API: <http://localhost:8000/redoc>
@@ -164,6 +164,7 @@ uv sync
 Configure as variáveis necessárias para o ambiente local e inicie a API:
 
 ```bash
+uv run python -m app.nucleo.provisionar
 uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -177,7 +178,7 @@ yarn install
 yarn dev
 ```
 
-A aplicação de desenvolvimento estará disponível em <http://localhost:3000>. Para validar os tipos:
+A aplicação de desenvolvimento estará disponível em <http://localhost:3000>. O Next.js encaminha as rotas da API para o backend local. Se o backend estiver em outro endereço, defina `SINDCOMB_BACKEND_URL` antes de executar `yarn dev`. Para executar o build fora do Compose, configure no servidor web as rotas `/api/v1/` e `/health` para a API. Para validar os tipos:
 
 ```bash
 yarn typecheck
@@ -189,6 +190,19 @@ Outros scripts disponíveis em `frontend/package.json`:
 yarn build
 yarn start
 ```
+
+## Alertas dos workers
+
+Colete os logs do backend e configure regras para os eventos abaixo.
+
+| Evento | Condição |
+| --- | --- |
+| `outbox_atrasada` | Há e-mail pendente há pelo menos `SINDCOMB_EMAIL_QUEUE_ALERT_SECONDS` (15 minutos por padrão). |
+| `outbox_falha_permanente` | Uma mensagem esgotou as tentativas de envio. |
+| `worker_atrasado` | Lembretes ou sincronização automática passaram de dois intervalos esperados sem concluir com sucesso. O monitoramento de sincronização requer `DATAJUD_API_KEY`. |
+
+Os avisos de atraso são reavaliados a cada cinco minutos. As marcas de sucesso ficam no PostgreSQL e sobrevivem ao reinício da API.
+Use também um monitor externo do processo para detectar a interrupção completa dos workers.
 
 ## Modelo de linguagem opcional
 
@@ -222,10 +236,10 @@ Antes de disponibilizar o sistema em produção:
 - Use segredos fortes, únicos e armazenados fora do repositório.
 - Defina `SINDCOMB_ENVIRONMENT=production`.
 - Configure `SINDCOMB_CORS_ORIGINS` com as origens autorizadas, em vez de manter origens de desenvolvimento.
-- Configure corretamente as URLs públicas da API e da aplicação.
+- Defina `SINDCOMB_PUBLIC_API_URL` e `SINDCOMB_PUBLIC_APP_URL` com a origem HTTPS pública do gateway.
 - Configure SMTP se o envio de e-mails for necessário.
 - Use HTTPS e revise as configurações de proxy, rede, backups e persistência.
-- Não publique portas ou serviços internos sem uma necessidade explícita.
+- Não publique portas ou serviços internos sem uma necessidade explícita. Se houver um terminador TLS antes do gateway, configure a recuperação do IP real no Nginx para o endereço ou a rede desse terminador, com o cabeçalho que ele controla. O rate limit de requisições sem sessão usa o IP do cliente. Se a rede privada do proxy conflitar com uma rede existente, ajuste `SINDCOMB_PROXY_SUBNET` e `SINDCOMB_PROXY_IP` em conjunto.
 - Consulte [`docs/seguranca-backend.md`](docs/seguranca-backend.md) para orientações adicionais.
 
 ## Licença

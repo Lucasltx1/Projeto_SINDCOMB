@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 import type { UsuarioPerfil } from "@/lib/api";
 
 const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+  process.env.NEXT_PUBLIC_API_URL ?? "";
 
 type Advogado = {
   id: string;
