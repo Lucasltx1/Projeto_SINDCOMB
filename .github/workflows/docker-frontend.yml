@@ -1,18 +1,24 @@
-name: Docker Image CI Backend
+name: CI frontend
 
 on:
-  push:
-    branches: [ "main" ]
+  pull_request:
     paths:
-      - frontend
+      - 'frontend/**'
+      - '.github/workflows/docker-frontend.yml'
+      - 'docker-compose.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/docker-frontend.yml'
+      - 'docker-compose.yml'
+
+permissions:
+  contents: read
 
 jobs:
-
-  build:
+  verify:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - name: Troca para a pasta do frontend
-      run: cd frontend
-    - name: Constrói a imagem do Docker do frontend
-      run: docker build . --tag sindcomb-frontend:$(date +%s)
+      - uses: actions/checkout@v4
+      - run: docker build --tag sindcomb-frontend:ci ./frontend

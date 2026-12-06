@@ -1,13 +1,35 @@
 services:
+  gateway:
+    image: nginx:stable-alpine
+    ports:
+      - "127.0.0.1:3000:8080"
+    volumes:
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:8080/login && wget -qO /dev/null http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      web:
+      proxy:
+        ipv4_address: ${SINDCOMB_PROXY_IP:-172.31.240.254}
+
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
     command: "yarn start"
-    ports:
-      - "127.0.0.1:3000:3000"
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(response => { if (!response.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     depends_on:
       backend:
         condition: service_healthy
@@ -18,7 +40,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --forwarded-allow-ips=127.0.0.1,${SINDCOMB_PROXY_IP:-172.31.240.254}
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -31,7 +53,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-    environment:
+    environment: &backend-environment
       SINDCOMB_ENVIRONMENT: ${SINDCOMB_ENVIRONMENT:?Set SINDCOMB_ENVIRONMENT to development or production}
       SINDCOMB_AUTH_SECRET: ${SINDCOMB_AUTH_SECRET:?Set a unique SINDCOMB_AUTH_SECRET}
       SINDCOMB_EMAIL_ENCRYPTION_KEY: ${SINDCOMB_EMAIL_ENCRYPTION_KEY:?Set a Fernet SINDCOMB_EMAIL_ENCRYPTION_KEY}
@@ -40,7 +62,7 @@ services:
       SINDCOMB_EMAIL_VERIFICATION_HOURS: ${SINDCOMB_EMAIL_VERIFICATION_HOURS:-24}
       SINDCOMB_PASSWORD_RESET_HOURS: ${SINDCOMB_PASSWORD_RESET_HOURS:-1}
       SINDCOMB_PASSWORD_RESET_COOLDOWN_SECONDS: ${SINDCOMB_PASSWORD_RESET_COOLDOWN_SECONDS:-60}
-      SINDCOMB_PUBLIC_API_URL: ${SINDCOMB_PUBLIC_API_URL:-http://localhost:8000}
+      SINDCOMB_PUBLIC_API_URL: ${SINDCOMB_PUBLIC_API_URL:-http://localhost:3000}
       SINDCOMB_PUBLIC_APP_URL: ${SINDCOMB_PUBLIC_APP_URL:-http://localhost:3000}
       SINDCOMB_BOOTSTRAP_ADMIN_PASSWORD: ${SINDCOMB_BOOTSTRAP_ADMIN_PASSWORD:-}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -62,6 +84,8 @@ services:
       SINDCOMB_SYNC_MAX_ATTEMPTS: ${SINDCOMB_SYNC_MAX_ATTEMPTS:-3}
       SINDCOMB_SYNC_RETRY_BASE_SECONDS: ${SINDCOMB_SYNC_RETRY_BASE_SECONDS:-2}
       SINDCOMB_WORKER_POLL_SECONDS: ${SINDCOMB_WORKER_POLL_SECONDS:-15}
+      SINDCOMB_DEADLINE_REMINDER_INTERVAL_SECONDS: ${SINDCOMB_DEADLINE_REMINDER_INTERVAL_SECONDS:-300}
+      SINDCOMB_EMAIL_QUEUE_ALERT_SECONDS: ${SINDCOMB_EMAIL_QUEUE_ALERT_SECONDS:-900}
       SINDCOMB_EMAIL_MAX_ATTEMPTS: ${SINDCOMB_EMAIL_MAX_ATTEMPTS:-8}
       SINDCOMB_EMAIL_RETRY_BASE_SECONDS: ${SINDCOMB_EMAIL_RETRY_BASE_SECONDS:-60}
       SINDCOMB_EMAIL_RETRY_MAX_SECONDS: ${SINDCOMB_EMAIL_RETRY_MAX_SECONDS:-3600}
@@ -71,17 +95,29 @@ services:
     volumes:
       - backend_uploads:/app/storage
     depends_on:
-      postgres:
-        condition: service_healthy
+      migracoes:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     networks:
-      - web
+      - backend-egress
       - data
       - ml
+      - proxy
+
+  migracoes:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["python", "-m", "app.nucleo.provisionar"]
+    environment: *backend-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - data
 
   backend-tests:
-    image: projeto_sindcomb-backend
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -92,6 +128,9 @@ services:
       - ./backend/tests:/tests:ro
     environment:
       DATABASE_URL: "sqlite+pysqlite:///:memory:"
+      SINDCOMB_TEST_POSTGRES_URL: ${SINDCOMB_TEST_POSTGRES_URL:-}
+    networks:
+      - data
 
   postgres:
     image: postgres:17-alpine
@@ -174,6 +213,12 @@ volumes:
 
 networks:
   web:
+  backend-egress:
   data:
     internal: true
+  proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${SINDCOMB_PROXY_SUBNET:-172.31.240.0/24}
   ml:

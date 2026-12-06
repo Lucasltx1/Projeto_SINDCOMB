@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import type { Processo } from "@/lib/api";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 function formatarData(valor?: string | null): string | null {
   if (!valor) return null;

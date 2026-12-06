@@ -1,18 +1,63 @@
-name: Docker Image CI Backend
+name: CI backend
 
 on:
-  push:
-    branches: [ "main" ]
+  pull_request:
     paths:
-      - backend
+      - 'backend/**'
+      - '.github/workflows/docker-backend.yml'
+      - 'docker-compose.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/docker-backend.yml'
+      - 'docker-compose.yml'
+
+permissions:
+  contents: read
 
 jobs:
-
-  build:
+  verify:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - name: Troca para a pasta do backend
-      run: cd backend
-    - name: Constrói a imagem do Docker do backend
-      run: docker build . --tag sindcomb-backend:$(date +%s)
+      - uses: actions/checkout@v4
+      - name: Preparar ambiente efêmero
+        run: |
+          python - <<'PY'
+          import base64
+          import os
+          import secrets
+          from pathlib import Path
+
+          senha = secrets.token_hex(24)
+          valores = {
+              "SINDCOMB_ENVIRONMENT": "test",
+              "SINDCOMB_AUTH_SECRET": secrets.token_hex(32),
+              "SINDCOMB_EMAIL_ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
+              "SINDCOMB_BOOTSTRAP_ADMIN_PASSWORD": secrets.token_hex(24),
+              "SINDCOMB_ML_API_KEY": secrets.token_hex(32),
+              "POSTGRES_PASSWORD": senha,
+              "SINDCOMB_TEST_POSTGRES_URL": f"postgresql+psycopg://sindcomb:{senha}@postgres:5432/sindcomb",
+          }
+          path = Path(os.environ["RUNNER_TEMP"]) / "sindcomb.env"
+          path.write_text("".join(f"{chave}={valor}\n" for chave, valor in valores.items()))
+          path.chmod(0o600)
+          PY
+      - name: Construir e iniciar PostgreSQL 17
+        run: |
+          docker compose --env-file "$RUNNER_TEMP/sindcomb.env" --profile tests build backend migracoes backend-tests
+          docker compose --env-file "$RUNNER_TEMP/sindcomb.env" up -d --wait postgres
+      - name: Testar migração com dados existentes e executar testes
+        run: |
+          docker compose --env-file "$RUNNER_TEMP/sindcomb.env" exec -T postgres psql -U sindcomb -d sindcomb -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.usuario (nome, email, senha) VALUES ('Conta legada de teste', 'legado@example.test', 'fixture');
+          SQL
+          docker compose --env-file "$RUNNER_TEMP/sindcomb.env" run --rm migracoes
+          docker compose --env-file "$RUNNER_TEMP/sindcomb.env" run --rm migracoes
+          docker compose --env-file "$RUNNER_TEMP/sindcomb.env" --profile tests run --rm backend-tests
+      - name: Encerrar ambiente efêmero
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/sindcomb.env"; then
+            docker compose --env-file "$RUNNER_TEMP/sindcomb.env" --profile tests down --volumes
+          fi

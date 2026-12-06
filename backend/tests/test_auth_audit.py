@@ -286,7 +286,7 @@ class TestAuditoriaERecuperacaoSenha(unittest.TestCase):
                 },
             ),
         ):
-            database._criar_administrador_inicial()
+            database.criar_administrador_inicial()
 
         admin = self.sessao.scalar(
             select(UsuarioDB).where(UsuarioDB.username == "adm_sindcomb")

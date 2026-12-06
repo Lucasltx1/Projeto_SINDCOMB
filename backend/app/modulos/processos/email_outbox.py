@@ -238,5 +238,7 @@ async def processar_email_outbox(limite: int = 20) -> tuple[int, int]:
                         seconds=atraso_retentativa_segundos(linha.tentativas)
                     )
             sessao.commit()
+            if linha.status == "falha_permanente":
+                logger.error("outbox_falha_permanente id_email=%s tentativas=%s", email_id, linha.tentativas)
 
     return enviados, falharam
