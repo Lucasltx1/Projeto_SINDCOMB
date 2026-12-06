@@ -31,7 +31,7 @@ export default async function EditorPeticaoPage({ searchParams }: EditorPeticaoP
           <EditorComponent key={peticaoId} peticaoId={peticaoId} />
         ) : (
           <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">
-            Abra o editor pelo botão “Editar no Tiptap” em um rascunho na gestão do processo.
+            Abra o editor pelo botão “Editar” em um rascunho na gestão do processo.
           </p>
         )}
       </section>

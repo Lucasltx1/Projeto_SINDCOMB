@@ -43,11 +43,34 @@ _EXTENSOES_POSTGRES = (
     # Preserva o histórico jurídico, removendo apenas a referência de autoria
     # quando um advogado é excluído pelo administrador.
     "ALTER TABLE public.peticao ALTER COLUMN id_usuario DROP NOT NULL",
+    "ALTER TABLE public.peticao ADD COLUMN IF NOT EXISTS nome VARCHAR(150)",
     "ALTER TABLE public.prazo ALTER COLUMN id_usuario DROP NOT NULL",
     "ALTER TABLE public.peticao DROP CONSTRAINT IF EXISTS peticao_id_usuario_fkey",
     "ALTER TABLE public.peticao ADD CONSTRAINT peticao_id_usuario_fkey FOREIGN KEY (id_usuario) REFERENCES public.usuario(id_usuario) ON DELETE SET NULL",
     "ALTER TABLE public.prazo DROP CONSTRAINT IF EXISTS prazo_id_usuario_fkey",
     "ALTER TABLE public.prazo ADD CONSTRAINT prazo_id_usuario_fkey FOREIGN KEY (id_usuario) REFERENCES public.usuario(id_usuario) ON DELETE SET NULL",
+    """DO $$ BEGIN
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'modelo_peticao'
+              AND column_name = 'conteudo'
+              AND data_type = 'text'
+        ) THEN
+            ALTER TABLE public.modelo_peticao
+            ALTER COLUMN conteudo TYPE JSON
+            USING json_build_object(
+                'type', 'doc',
+                'content', json_build_array(json_build_object(
+                    'type', 'paragraph',
+                    'content', json_build_array(json_build_object(
+                        'type', 'text',
+                        'text', conteudo
+                    ))
+                ))
+            );
+        END IF;
+    END $$""",
     "CREATE INDEX IF NOT EXISTS ix_prazo_status_vencimento_id ON public.prazo (status, data_vencimento, id_prazo)",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_usuario_email_lower ON public.usuario (lower(email))",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_usuario_username_lower ON public.usuario (lower(username)) WHERE username IS NOT NULL",

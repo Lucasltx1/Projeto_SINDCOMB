@@ -120,7 +120,17 @@ class TestLimpezaDeReferencias(unittest.TestCase):
                     id_modelo=60,
                     nome="Modelo Maria Silva",
                     tipo="petição",
-                    conteudo="Representante: Maria Silva",
+                    conteudo_json={
+                        "type": "doc",
+                        "content": [
+                            {
+                                "type": "paragraph",
+                                "content": [
+                                    {"type": "text", "text": "Representante: Maria Silva"}
+                                ],
+                            }
+                        ],
+                    },
                     criado_por=1,
                 ),
                 PrazoDB(
@@ -178,7 +188,10 @@ class TestLimpezaDeReferencias(unittest.TestCase):
         self.assertEqual(self.sessao.get(PeticaoDB, 40).id_usuario, None)
         self.assertNotIn("Maria Silva", self.sessao.get(PeticaoDB, 40).descricao)
         self.assertNotIn("Maria Silva", self.sessao.get(VersaoPeticaoDB, 50).conteudo)
-        self.assertNotIn("Maria Silva", self.sessao.get(ModeloPeticaoDB, 60).conteudo)
+        self.assertNotIn(
+            "Maria Silva",
+            str(self.sessao.get(ModeloPeticaoDB, 60).conteudo_json),
+        )
         self.assertNotIn("Maria Silva", self.sessao.get(PrazoDB, 70).descricao)
         notificacao = self.sessao.get(NotificacaoDB, 80)
         self.assertNotIn("Maria Silva", notificacao.titulo + notificacao.mensagem)

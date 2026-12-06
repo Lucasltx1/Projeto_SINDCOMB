@@ -1,6 +1,8 @@
 from datetime import date, datetime, timezone
+from io import BytesIO
 import unittest
 
+from docx import Document
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import BigInteger, create_engine, select
@@ -14,6 +16,7 @@ from app.modulos.processos.models import (
     Base,
     DocumentoDB,
     JuridicoDB,
+    ModeloPeticaoDB,
     NotificacaoInternaDB,
     PermissaoProcessoDB,
     PeticaoComentarioDB,
@@ -34,12 +37,15 @@ from app.modulos.processos.recursos_schemas import (
     PeticaoComentarioResolucao,
     PeticaoComentarioAtualizacao,
     PeticaoConteudoTiptapEntrada,
+    ModeloPeticaoEntrada,
+    PeticaoAtualizacao,
     PeticaoProtocoloEntrada,
     PeticaoRevisorEntrada,
     SugestaoPrazoConfirmacao,
 )
 from app.modulos.processos.schemas import MovimentacaoPublica
 from app.modulos.processos.security import hash_password
+from app.modulos.processos.recursos_service import gerar_docx_tiptap, gerar_pdf_tiptap
 from app.modulos.processos.sugestoes_prazo_service import sugerir_prazos_de_movimentacoes
 from app.main import app
 
@@ -560,6 +566,189 @@ class TestExtensoesBackendProcessual(unittest.TestCase):
         self.assertEqual(len(registros), 1)
         self.assertEqual(carregado.conteudo_json, documento_atualizado)
         self.assertEqual(carregado.id_usuario, 2)
+        versoes = self.sessao.scalars(
+            select(VersaoPeticaoDB)
+            .where(VersaoPeticaoDB.id_peticao == 8)
+            .order_by(VersaoPeticaoDB.numero_versao)
+        ).all()
+        self.assertEqual([versao.conteudo for versao in versoes], ["Primeira versão", "Versão atual"])
+        versoes[-1].conteudo = "Conteúdo legado desatualizado"
+        self.sessao.commit()
+        exportacao = peticoes_router.exportar_peticao(
+            8,
+            "docx",
+            self.advogada_um,
+            self.sessao,
+        )
+        texto_exportado = "\n".join(
+            paragrafo.text for paragrafo in Document(BytesIO(exportacao.body)).paragraphs
+        )
+        self.assertIn("Versão atual", texto_exportado)
+        self.assertNotIn("Conteúdo legado desatualizado", texto_exportado)
+
+    def test_model_template_json_is_applied_and_snapshotted(self):
+        self.sessao.add(
+            PeticaoDB(
+                id_peticao=9,
+                id_processo=10,
+                id_usuario=1,
+                tipo="Manifestação",
+                status="rascunho",
+            )
+        )
+        self.sessao.add(
+            ModeloPeticaoDB(
+                id_modelo=90,
+                nome="Manifestação simples",
+                tipo="Manifestação",
+                conteudo_json={
+                    "type": "doc",
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [
+                                {"type": "text", "text": "Processo {{processo_numero}}"}
+                            ],
+                        }
+                    ],
+                },
+                ativo=True,
+            )
+        )
+        self.sessao.commit()
+
+        modelo_entrada = ModeloPeticaoEntrada(
+            nome="Modelo válido",
+            tipo="Manifestação",
+            conteudo_json={"type": "doc", "content": [{"type": "paragraph"}]},
+        )
+        self.assertEqual(modelo_entrada.conteudo_json["type"], "doc")
+
+        aplicado = peticoes_router.aplicar_modelo_peticao(
+            9,
+            90,
+            self.advogada_um,
+            self.sessao,
+        )
+        self.assertEqual(
+            aplicado.conteudo_json["content"][0]["content"][0]["text"],
+            "Processo 0000001-00.2026.8.19.0001",
+        )
+        versao = self.sessao.scalar(
+            select(VersaoPeticaoDB).where(VersaoPeticaoDB.id_peticao == 9)
+        )
+        self.assertEqual(versao.conteudo, "Processo 0000001-00.2026.8.19.0001")
+
+    def test_petition_can_be_renamed_through_update_api(self):
+        self.sessao.add(
+            PeticaoDB(
+                id_peticao=81,
+                id_processo=10,
+                id_usuario=1,
+                nome="Nome antigo",
+                tipo="Manifestação",
+                status="rascunho",
+            )
+        )
+        self.sessao.commit()
+
+        atualizada = peticoes_router.atualizar_peticao(
+            81,
+            PeticaoAtualizacao(nome="Manifestação sobre documentos"),
+            self.advogada_um,
+            self.sessao,
+        )
+
+        self.assertEqual(atualizada.nome, "Manifestação sobre documentos")
+        self.assertEqual(self.sessao.get(PeticaoDB, 81).nome, "Manifestação sobre documentos")
+
+    def test_tiptap_export_preserves_rich_blocks_and_marks(self):
+        documento_json = {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "heading",
+                    "attrs": {"level": 2, "textAlign": "center"},
+                    "content": [{"type": "text", "text": "Petição rica"}],
+                },
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {"type": "text", "text": "Negrito", "marks": [{"type": "bold"}]},
+                        {"type": "text", "text": " e itálico", "marks": [{"type": "italic"}]},
+                        {
+                            "type": "text",
+                            "text": " link",
+                            "marks": [
+                                {"type": "bold"},
+                                {"type": "link", "attrs": {"href": "https://example.com"}},
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "<script>alert(1)</script>",
+                            "marks": [
+                                {"type": "link", "attrs": {"href": "javascript:alert(1)"}}
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "type": "bulletList",
+                    "content": [
+                        {
+                            "type": "listItem",
+                            "content": [
+                                {
+                                    "type": "paragraph",
+                                    "content": [{"type": "text", "text": "Item de lista"}],
+                                }
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "type": "blockquote",
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [{"type": "text", "text": "Citação"}],
+                        }
+                    ],
+                },
+                {
+                    "type": "codeBlock",
+                    "content": [{"type": "text", "text": "trecho_codigo()"}],
+                },
+                {"type": "horizontalRule"},
+            ],
+        }
+
+        docx = Document(BytesIO(gerar_docx_tiptap(documento_json)))
+        self.assertEqual(docx.paragraphs[0].text, "Petição rica")
+        self.assertEqual(docx.paragraphs[0].style.name, "Heading 2")
+        self.assertEqual(docx.paragraphs[0].alignment, 1)
+        self.assertTrue(docx.paragraphs[1].runs[0].bold)
+        self.assertTrue(docx.paragraphs[1].runs[1].italic)
+        self.assertEqual(docx.paragraphs[2].text, "<script>alert(1)</script>")
+        self.assertEqual(docx.paragraphs[3].style.name, "List Bullet")
+        self.assertEqual(docx.paragraphs[4].paragraph_format.left_indent.inches, 0.5)
+        self.assertIn(
+            "https://example.com",
+            [rel.target_ref for rel in docx.part.rels.values() if rel.is_external],
+        )
+        self.assertNotIn(
+            "javascript:alert(1)",
+            [rel.target_ref for rel in docx.part.rels.values() if rel.is_external],
+        )
+        pdf = gerar_pdf_tiptap(documento_json)
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertGreater(len(pdf), 1500)
 
     def test_tiptap_content_rejects_non_documents_oversized_and_locked_petitions(self):
         with self.assertRaises(ValidationError):

@@ -333,6 +333,7 @@ class PeticaoDB(Base):
     id_usuario: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("usuario.id_usuario", ondelete="SET NULL"), nullable=True
     )
+    nome: Mapped[str | None] = mapped_column(String(150), nullable=True)
     tipo: Mapped[str] = mapped_column(String(100))
     descricao: Mapped[str | None] = mapped_column(Text, nullable=True)
     data_peticao: Mapped[datetime] = mapped_column(
@@ -477,7 +478,7 @@ class SugestaoPrazoDB(Base):
 
 
 class ModeloPeticaoDB(Base):
-    """Modelo reutilizável com variáveis no formato {{nome_da_variavel}}."""
+    """Modelo Tiptap reutilizável com variáveis no formato {{nome_da_variavel}}."""
 
     __tablename__ = "modelo_peticao"
     __table_args__ = (UniqueConstraint("nome", name="modelo_peticao_nome_key"),)
@@ -485,7 +486,7 @@ class ModeloPeticaoDB(Base):
     id_modelo: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     nome: Mapped[str] = mapped_column(String(150))
     tipo: Mapped[str] = mapped_column(String(100))
-    conteudo: Mapped[str] = mapped_column(Text)
+    conteudo_json: Mapped[dict] = mapped_column("conteudo", JSON)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
     criado_por: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("usuario.id_usuario", ondelete="SET NULL"), nullable=True

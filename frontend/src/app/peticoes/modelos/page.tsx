@@ -2,18 +2,48 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import type { JSONContent } from "@tiptap/core";
+import TextAlign from "@tiptap/extension-text-align";
+import { EditorContent, useEditor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { ModeloPeticao } from "@/lib/api";
+import ToolbarFormatacao from "@/app/editor-peticao/toolbar-formatacao";
+
+function textoDocumento(documento: JSONContent): string {
+  if (documento.type === "text") return documento.text ?? "";
+  const conteudos = documento.content?.map(textoDocumento) ?? [];
+  return conteudos.join(documento.type === "doc" ? "\n" : "");
+}
 
 export default function ModelosPage() {
   const [nome, setNome] = useState("");
   const [tipo, setTipo] = useState("");
-  const [conteudo, setConteudo] = useState("");
+  const [modeloEditando, setModeloEditando] = useState<number | null>(null);
   const [erro, setErro] = useState("");
   const [mensagem, setMensagem] = useState("");
+  const [salvando, setSalvando] = useState(false);
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({ link: { openOnClick: false } }),
+      TextAlign.configure({ types: ["heading", "paragraph"] }),
+    ],
+    content: { type: "doc", content: [{ type: "paragraph" }] },
+    immediatelyRender: false,
+    editorProps: {
+      attributes: {
+        class:
+          "min-h-[40vh] w-full p-8 outline-none [&_blockquote]:my-4 [&_blockquote]:border-l-4 [&_blockquote]:border-muted-foreground/30 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h1]:my-4 [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:my-3 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:my-2 [&_h3]:text-xl [&_h3]:font-semibold [&_hr]:my-6 [&_li]:ml-6 [&_li]:pl-1 [&_ol]:list-decimal [&_p]:my-3 [&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-4 [&_ul]:list-disc [&_a]:text-primary [&_a]:underline",
+      },
+    },
+  });
 
   const csrfQuery = useQuery({
     queryKey: ["auth", "csrf"],
@@ -43,54 +73,47 @@ export default function ModelosPage() {
     setErro("");
   }
 
-  async function criar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
+  function cancelarEdicao() {
+    setModeloEditando(null);
+    setNome("");
+    setTipo("");
+    editor?.commands.setContent({ type: "doc", content: [{ type: "paragraph" }] });
+  }
+
+  async function salvar(evento?: FormEvent<HTMLFormElement>) {
+    evento?.preventDefault();
     setErro("");
     setMensagem("");
     if (!csrfToken) {
       setErro(csrfQuery.error?.message ?? "Token CSRF indisponível.");
       return;
     }
+    if (!editor) return;
+
+    setSalvando(true);
     try {
-      await api.peticoes.criarModelo({ nome, tipo, conteudo }, csrfToken);
-      setMensagem("Modelo criado.");
-      setNome("");
-      setTipo("");
-      setConteudo("");
+      const payload = { nome, tipo, conteudo_json: editor.getJSON() };
+      if (modeloEditando === null) {
+        await api.peticoes.criarModelo(payload, csrfToken);
+        setMensagem("Modelo criado.");
+      } else {
+        await api.peticoes.atualizarModelo(modeloEditando, payload, csrfToken);
+        setMensagem("Modelo atualizado.");
+      }
+      cancelarEdicao();
       await recarregar();
     } catch (error) {
-      setErro(error instanceof Error ? error.message : "Não foi possível criar o modelo.");
+      setErro(error instanceof Error ? error.message : "Não foi possível salvar o modelo.");
+    } finally {
+      setSalvando(false);
     }
   }
 
-  async function atualizar(modelo: ModeloPeticao) {
-    if (!csrfToken) {
-      setErro(csrfQuery.error?.message ?? "Token CSRF indisponível.");
-      return;
-    }
-    const novoNome = window.prompt("Nome do modelo", modelo.nome);
-    if (novoNome === null) return;
-    const novoTipo = window.prompt("Tipo", modelo.tipo);
-    if (novoTipo === null) return;
-    const novoConteudo = window.prompt(
-      "Conteúdo (use {{processo_numero}}, {{advogado_nome}} e outras variáveis disponíveis)",
-      modelo.conteudo,
-    );
-    if (novoConteudo === null) return;
-
-    setErro("");
-    setMensagem("");
-    try {
-      await api.peticoes.atualizarModelo(modelo.id_modelo, {
-        nome: novoNome,
-        tipo: novoTipo,
-        conteudo: novoConteudo,
-      }, csrfToken);
-      await recarregar();
-      setMensagem("Modelo atualizado.");
-    } catch (error) {
-      setErro(error instanceof Error ? error.message : "Falha ao atualizar modelo.");
-    }
+  function editar(modelo: ModeloPeticao) {
+    setModeloEditando(modelo.id_modelo);
+    setNome(modelo.nome);
+    setTipo(modelo.tipo);
+    editor?.commands.setContent(modelo.conteudo_json);
   }
 
   async function alterarStatus(modelo: ModeloPeticao) {
@@ -132,34 +155,52 @@ export default function ModelosPage() {
         {carregando && <p role="status">Carregando…</p>}
 
         {advogado && (
-          <form onSubmit={criar} className="grid gap-3 rounded-lg border p-4">
-            <h2 className="text-xl font-semibold">Novo modelo</h2>
-            <input
-              required
-              minLength={2}
-              className="h-10 rounded-md border bg-background px-3"
-              placeholder="Nome"
-              value={nome}
-              onChange={(evento) => setNome(evento.target.value)}
-            />
-            <input
-              required
-              minLength={2}
-              className="h-10 rounded-md border bg-background px-3"
-              placeholder="Tipo"
-              value={tipo}
-              onChange={(evento) => setTipo(evento.target.value)}
-            />
-            <textarea
-              required
-              maxLength={200000}
-              rows={8}
-              className="rounded-md border bg-background p-3"
-              placeholder="Conteúdo"
-              value={conteudo}
-              onChange={(evento) => setConteudo(evento.target.value)}
-            />
-            <Button className="w-fit">Salvar modelo</Button>
+          <form onSubmit={(evento) => void salvar(evento)} className="grid gap-3 rounded-lg border p-4">
+            <h2 className="text-xl font-semibold">
+              {modeloEditando === null ? "Novo modelo" : "Editar modelo"}
+            </h2>
+            <div className="grid gap-2">
+              <Label htmlFor="modelo-nome">Nome</Label>
+              <Input
+                id="modelo-nome"
+                required
+                minLength={2}
+                value={nome}
+                onChange={(evento) => setNome(evento.target.value)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="modelo-tipo">Tipo</Label>
+              <Input
+                id="modelo-tipo"
+                required
+                minLength={2}
+                value={tipo}
+                onChange={(evento) => setTipo(evento.target.value)}
+              />
+            </div>
+            {editor ? (
+              <div className="overflow-hidden rounded-lg border">
+                <ToolbarFormatacao
+                  editor={editor}
+                  saving={salvando}
+                  onSave={() => void salvar()}
+                />
+                <EditorContent editor={editor} />
+              </div>
+            ) : (
+              <Skeleton className="h-64 w-full" />
+            )}
+            <div className="flex gap-2">
+              <Button className="w-fit" disabled={salvando || !editor}>
+                {salvando ? "Salvando…" : "Salvar modelo"}
+              </Button>
+              {modeloEditando !== null && (
+                <Button type="button" variant="outline" onClick={cancelarEdicao}>
+                  Cancelar edição
+                </Button>
+              )}
+            </div>
           </form>
         )}
 
@@ -172,12 +213,14 @@ export default function ModelosPage() {
                 </p>
                 <details className="mt-2">
                   <summary className="cursor-pointer text-sm">Prévia</summary>
-                  <pre className="mt-2 whitespace-pre-wrap text-sm">{modelo.conteudo}</pre>
+                  <pre className="mt-2 whitespace-pre-wrap text-sm">
+                    {textoDocumento(modelo.conteudo_json)}
+                  </pre>
                 </details>
               </div>
               {advogado && (
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => void atualizar(modelo)}>Editar</Button>
+                  <Button size="sm" variant="outline" onClick={() => editar(modelo)}>Editar</Button>
                   <Button
                     size="sm"
                     variant={modelo.ativo ? "destructive" : "secondary"}

@@ -5,6 +5,14 @@ import { useEffect, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -24,8 +32,8 @@ const dataLocal = (value:string) => new Date(value).toLocaleString("pt-BR");
 
 export default function GestaoProcessoPage({params}:{params:Promise<{numeroProcesso:string}>}) {
   const [processoId,setProcessoId]=useState("");
-  const [comentario,setComentario]=useState("");const [movimento,setMovimento]=useState("");const [prazoDesc,setPrazoDesc]=useState("");const [prazoData,setPrazoData]=useState("");const [responsavel,setResponsavel]=useState("");const [conteudoPeticao,setConteudoPeticao]=useState("");const [tipoPeticao,setTipoPeticao]=useState("");const [modelo,setModelo]=useState("");
-  const [peticaoEditando,setPeticaoEditando]=useState<number|null>(null);const [conteudoEditado,setConteudoEditado]=useState("");const [versoesSolicitadas,setVersoesSolicitadas]=useState<number[]>([]);const [peticaoAnexo,setPeticaoAnexo]=useState("");
+  const [comentario,setComentario]=useState("");const [movimento,setMovimento]=useState("");const [prazoDesc,setPrazoDesc]=useState("");const [prazoData,setPrazoData]=useState("");const [responsavel,setResponsavel]=useState("");const [nomePeticao,setNomePeticao]=useState("");const [tipoPeticao,setTipoPeticao]=useState("");const [modelo,setModelo]=useState("");const [dialogCriarPeticao,setDialogCriarPeticao]=useState(false);const [peticaoRenomeando,setPeticaoRenomeando]=useState<number|null>(null);const [novoNomePeticao,setNovoNomePeticao]=useState("");
+  const [versoesSolicitadas,setVersoesSolicitadas]=useState<number[]>([]);const [peticaoAnexo,setPeticaoAnexo]=useState("");
   const [erro,setErro]=useState("");const [mensagem,setMensagem]=useState("");
 
   const csrfQuery = useQuery({
@@ -101,7 +109,9 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
   async function enviarComentario(e:FormEvent){e.preventDefault();if(await acao(()=>api.comentarios.criar(processoId,comentario,csrfToken),"Comentário publicado."))setComentario("");}
   async function enviarMovimento(e:FormEvent){e.preventDefault();if(await acao(()=>api.processos.registrarMovimentacao(processoId,{texto:movimento},csrfToken),"Movimentação registrada."))setMovimento("");}
   async function criarPrazo(e:FormEvent){e.preventDefault();if(await acao(()=>api.prazos.criar(processoId,{descricao:prazoDesc,data_vencimento:prazoData,id_usuario_responsavel:responsavel?Number(responsavel):null},csrfToken),"Prazo criado.")){setPrazoDesc("");setPrazoData("");setResponsavel("");}}
-  async function criarPeticao(e:FormEvent){e.preventDefault();const input={...(modelo?{id_modelo:Number(modelo)}:{tipo:tipoPeticao,conteudo:conteudoPeticao})};if(await acao(()=>api.peticoes.criar(processoId,input,csrfToken),"Petição criada como rascunho.")){setConteudoPeticao("");setTipoPeticao("");setModelo("");}}
+  async function criarPeticao(e:FormEvent){e.preventDefault();if(modelo){setDialogCriarPeticao(true);return;}await efetivarCriacaoPeticao();}
+  async function efetivarCriacaoPeticao(){const input={...(modelo?{id_modelo:Number(modelo)}:{tipo:tipoPeticao,conteudo_json:{type:"doc",content:[{type:"paragraph"}]}}),...(nomePeticao.trim()?{nome:nomePeticao.trim()}:{})};if(await acao(()=>api.peticoes.criar(processoId,input,csrfToken),"Petição criada como rascunho.")){setTipoPeticao("");setNomePeticao("");setModelo("");setDialogCriarPeticao(false);}}
+  async function renomearPeticao(id:number){const nome=novoNomePeticao.trim();if(nome.length<2){setErro("O nome deve ter pelo menos 2 caracteres.");return;}if(await acao(()=>api.peticoes.atualizar(id,{nome},csrfToken),"Nome da petição atualizado.")){setPeticaoRenomeando(null);setNovoNomePeticao("");}}
   async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();const form=e.currentTarget;const arquivo=(new FormData(form).get("arquivo")) as File|null;if(arquivo&&await acao(()=>api.documentos.enviar(processoId,arquivo,csrfToken,peticaoAnexo?Number(peticaoAnexo):undefined),"Documento enviado.")){form.reset();setPeticaoAnexo("");}}
   async function baixarDocumento(d:Documento){try{const blob=await api.documentos.baixar(d.id_documento);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=d.nome;a.click();URL.revokeObjectURL(url);}catch(e){setErro(e instanceof Error?e.message:"Falha no download.");}}
   async function exportar(id:number,formato:"pdf"|"docx"){try{const blob=await api.peticoes.exportar(id,formato);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`peticao_${id}.${formato}`;a.click();URL.revokeObjectURL(url);}catch(e){setErro(e instanceof Error?e.message:"Falha ao exportar petição.");}}
@@ -335,10 +345,10 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
             <div className="flex flex-wrap justify-between gap-2">
               <div>
                 <p className="font-medium">
-                  {peticao.tipo} · {peticao.status.replaceAll("_", " ")}
+                  {peticao.nome || peticao.tipo} · {peticao.status.replaceAll("_", " ")}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Versão {peticao.versao_atual} · {peticao.descricao ?? "Sem descrição"}
+                  {peticao.tipo} · Versão {peticao.versao_atual} · {peticao.descricao ?? "Sem descrição"}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -358,78 +368,57 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                   Versões
                 </Button>
                 {advogado && ["rascunho", "rejeitada"].includes(peticao.status) && (
-                  <Button asChild size="sm" variant="outline">
-                    <Link href={`/editor-peticao?peticaoId=${peticao.id_peticao}`}>
-                      Editar no Tiptap
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            <details>
-              <summary className="cursor-pointer text-sm">Ver conteúdo salvo</summary>
-              <pre className="mt-2 whitespace-pre-wrap rounded bg-muted p-3 text-sm">
-                {peticao.conteudo}
-              </pre>
-            </details>
-            {versoes[peticao.id_peticao]?.map((versao) => (
-              <details key={versao.id_versao} className="rounded bg-muted/50 p-2">
-                <summary className="cursor-pointer text-sm">
-                  Versão {versao.numero_versao} · {dataLocal(versao.data_versao)}
-                </summary>
-                <pre className="mt-2 whitespace-pre-wrap text-sm">{versao.conteudo}</pre>
-              </details>
-            ))}
-
-            {advogado && ["rascunho", "rejeitada"].includes(peticao.status) && (
-              <div className="grid gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-fit"
-                  onClick={() => {
-                    setPeticaoEditando(peticao.id_peticao);
-                    setConteudoEditado(peticao.conteudo);
-                  }}
-                >
-                  Editar rascunho
-                </Button>
-                {peticaoEditando === peticao.id_peticao && (
                   <>
-                    <Textarea
-                      rows={8}
-                      maxLength={200000}
-                      value={conteudoEditado}
-                      onChange={(evento) => setConteudoEditado(evento.target.value)}
-                    />
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          void acao(
-                            () =>
-                              api.peticoes.atualizar(peticao.id_peticao, {
-                                conteudo: conteudoEditado,
-                              }, csrfToken),
-                            "Nova versão salva.",
-                          ).then((salvo) => {if(salvo)setPeticaoEditando(null);})
-                        }
-                      >
-                        Salvar nova versão
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setPeticaoEditando(null)}
-                      >
-                        Cancelar
-                      </Button>
-                    </div>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/editor-peticao?peticaoId=${peticao.id_peticao}`}>
+                        Editar
+                      </Link>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setPeticaoRenomeando(peticao.id_peticao);
+                        setNovoNomePeticao(peticao.nome || peticao.tipo);
+                      }}
+                    >
+                      Renomear
+                    </Button>
                   </>
                 )}
               </div>
+            </div>
+            {peticaoRenomeando === peticao.id_peticao && (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="grid gap-1">
+                  <Label htmlFor={`nome-peticao-${peticao.id_peticao}`}>Nome da petição</Label>
+                  <Input
+                    id={`nome-peticao-${peticao.id_peticao}`}
+                    required
+                    minLength={2}
+                    maxLength={150}
+                    value={novoNomePeticao}
+                    onChange={(evento) => setNovoNomePeticao(evento.target.value)}
+                  />
+                </div>
+                <Button size="sm" onClick={() => void renomearPeticao(peticao.id_peticao)}>
+                  Salvar nome
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPeticaoRenomeando(null)}
+                >
+                  Cancelar
+                </Button>
+              </div>
             )}
+
+            {versoes[peticao.id_peticao]?.map((versao) => (
+              <p key={versao.id_versao} className="text-sm text-muted-foreground">
+                Versão {versao.numero_versao} · {dataLocal(versao.data_versao)}
+              </p>
+            ))}
 
             {advogado && transicoes[peticao.status]?.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -475,31 +464,46 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
                 ))}
               </SelectContent>
             </Select>
+            <Input
+              minLength={2}
+              maxLength={150}
+              placeholder="Nome da petição (opcional)"
+              value={nomePeticao}
+              onChange={(evento) => setNomePeticao(evento.target.value)}
+            />
             {!modelo && (
-              <>
-                <Input
-                  required
-                  minLength={2}
-                  placeholder="Tipo da petição"
-                  value={tipoPeticao}
-                  onChange={(evento) => setTipoPeticao(evento.target.value)}
-                />
-                <Textarea
-                  required
-                  minLength={1}
-                  maxLength={200000}
-                  rows={7}
-                  placeholder="Conteúdo"
-                  value={conteudoPeticao}
-                  onChange={(evento) => setConteudoPeticao(evento.target.value)}
-                />
-              </>
+              <Input
+                required
+                minLength={2}
+                placeholder="Tipo da petição"
+                value={tipoPeticao}
+                onChange={(evento) => setTipoPeticao(evento.target.value)}
+              />
             )}
-            <Button className="w-fit">Criar rascunho</Button>
+            <Button className="w-fit">{modelo ? "Criar rascunho com modelo" : "Criar rascunho vazio"}</Button>
           </form>
         )}
       </section>
       <section className="grid gap-8 lg:grid-cols-2"><div className="space-y-3"><h2 className="text-xl font-semibold">Auditoria</h2>{auditoria.map(a=><article key={a.id} className="rounded-lg border p-3"><p className="font-medium">{a.operacao}</p><p className="text-sm">{a.descricao}</p><p className="text-xs text-muted-foreground">{dataLocal(a.ocorrido_em)} · {a.resultado}</p></article>)}</div><div className="space-y-3"><h2 className="text-xl font-semibold">Sincronizações</h2>{sincronizacoes.map(s=><article key={s.id_sincronizacao} className="rounded-lg border p-3"><p className="font-medium">{s.status} · {s.quantidade_atualizacoes} atualização(ões)</p><p className="text-sm">{s.descricao}</p><p className="text-xs text-muted-foreground">{dataLocal(s.data_hora)}</p></article>)}</div></section>
     </>}
-  </section></main>;
+  </section>
+  <Dialog open={dialogCriarPeticao} onOpenChange={setDialogCriarPeticao}>
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Criar petição com modelo?</DialogTitle>
+        <DialogDescription>
+          O modelo {modelos.find((item) => String(item.id_modelo) === modelo)?.nome ?? "selecionado"} será importado para uma nova petição.
+        </DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={() => setDialogCriarPeticao(false)}>
+          Cancelar
+        </Button>
+        <Button type="button" onClick={() => void efetivarCriacaoPeticao()}>
+          Confirmar e criar
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+  </main>;
 }

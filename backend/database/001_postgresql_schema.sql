@@ -256,6 +256,7 @@ CREATE TABLE public.peticao (
     id_peticao bigint NOT NULL,
     id_processo bigint NOT NULL,
     id_usuario bigint,
+    nome character varying(150),
     tipo character varying(100) NOT NULL,
     descricao text,
     data_peticao timestamp with time zone DEFAULT now() NOT NULL,
@@ -1013,5 +1014,4 @@ COMMIT;
 --
 
 \unrestrict 1URI9H642SjbfmDTgPoRUDfZqonWkRIOaHzWv0GUkevggSw3weUcWUemgQrufwN
-
 

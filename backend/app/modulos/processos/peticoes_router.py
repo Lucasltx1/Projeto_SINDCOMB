@@ -49,7 +49,13 @@ from .recursos_schemas import (
     PeticaoStatusEntrada,
     VersaoPeticaoSaida,
 )
-from .recursos_service import gerar_docx, gerar_pdf, renderizar_modelo
+from .recursos_service import (
+    gerar_docx,
+    gerar_docx_tiptap,
+    gerar_pdf,
+    gerar_pdf_tiptap,
+    renderizar_modelo,
+)
 
 router = APIRouter(tags=["Petições"])
 
@@ -71,12 +77,65 @@ def _versao_atual(sessao: Session, peticao_id: int) -> VersaoPeticaoDB | None:
     )
 
 
+def _texto_documento_tiptap(documento: dict[str, object]) -> str:
+    def texto_no(no: object) -> str:
+        if not isinstance(no, dict):
+            return ""
+        if no.get("type") == "text":
+            return str(no.get("text", ""))
+        filhos = no.get("content")
+        if not isinstance(filhos, list):
+            return "\n" if no.get("type") == "hardBreak" else ""
+        partes = [texto_no(filho) for filho in filhos]
+        if no.get("type") in {"doc", "bulletList", "orderedList", "blockquote"}:
+            return "\n".join(parte for parte in partes if parte)
+        if no.get("type") in {"paragraph", "heading", "listItem", "codeBlock"}:
+            return "".join(partes) + "\n"
+        return "".join(partes)
+
+    return texto_no(documento).rstrip("\n")
+
+
+def _documento_de_texto(texto: str) -> dict[str, object]:
+    return {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                **({"content": [{"type": "text", "text": linha}]} if linha else {}),
+            }
+            for linha in texto.splitlines()
+        ],
+    }
+
+
+def _substituir_variaveis_documento(
+    documento: dict[str, object], variaveis: dict[str, str]
+) -> dict[str, object]:
+    def substituir(valor: object) -> object:
+        if isinstance(valor, dict):
+            return {
+                chave: (
+                    renderizar_modelo(item, variaveis)
+                    if chave == "text" and isinstance(item, str)
+                    else substituir(item)
+                )
+                for chave, item in valor.items()
+            }
+        if isinstance(valor, list):
+            return [substituir(item) for item in valor]
+        return valor
+
+    return substituir(documento)  # type: ignore[return-value]
+
+
 def _saida_peticao(sessao: Session, peticao: PeticaoDB) -> PeticaoSaida:
     versao = _versao_atual(sessao, peticao.id_peticao)
     return PeticaoSaida(
         id_peticao=peticao.id_peticao,
         id_processo=peticao.id_processo,
         id_usuario=peticao.id_usuario,
+        nome=peticao.nome,
         tipo=peticao.tipo,
         descricao=peticao.descricao,
         data_peticao=peticao.data_peticao,
@@ -105,6 +164,7 @@ def _saidas_peticoes(
             id_peticao=peticao.id_peticao,
             id_processo=peticao.id_processo,
             id_usuario=peticao.id_usuario,
+            nome=peticao.nome,
             tipo=peticao.tipo,
             descricao=peticao.descricao,
             data_peticao=peticao.data_peticao,
@@ -242,7 +302,7 @@ def criar_modelo(
     modelo = ModeloPeticaoDB(
         nome=entrada.nome.strip(),
         tipo=entrada.tipo.strip(),
-        conteudo=entrada.conteudo,
+        conteudo_json=entrada.conteudo_json,
         criado_por=int(usuario.id),
     )
     sessao.add(modelo)
@@ -350,8 +410,16 @@ def criar_peticao(
         modelo = sessao.get(ModeloPeticaoDB, entrada.id_modelo)
         if modelo is None or not modelo.ativo:
             raise HTTPException(status_code=404, detail="Modelo de petição não encontrado ou inativo.")
-    conteudo_base = entrada.conteudo if entrada.conteudo is not None else modelo.conteudo
-    conteudo = renderizar_modelo(conteudo_base, _variaveis_modelo(sessao, processo, conta))
+    variaveis = _variaveis_modelo(sessao, processo, conta)
+    if entrada.conteudo_json is not None:
+        documento = entrada.conteudo_json
+    elif modelo is not None:
+        documento = _substituir_variaveis_documento(modelo.conteudo_json, variaveis)
+    elif entrada.conteudo is not None:
+        conteudo = renderizar_modelo(entrada.conteudo, variaveis)
+        documento = _documento_de_texto(conteudo)
+    else:
+        documento = {"type": "doc", "content": [{"type": "paragraph"}]}
     tipo = entrada.tipo.strip() if entrada.tipo else (modelo.tipo if modelo else "")
     if not tipo:
         raise HTTPException(status_code=422, detail="Informe o tipo da petição.")
@@ -359,16 +427,24 @@ def criar_peticao(
     peticao = PeticaoDB(
         id_processo=processo_id,
         id_usuario=int(usuario.id),
+        nome=entrada.nome.strip() if entrada.nome else (modelo.nome if modelo else tipo),
         tipo=tipo,
         descricao=entrada.descricao,
         status="rascunho",
     )
     sessao.add(peticao)
     sessao.flush()
+    sessao.add(
+        PeticaoConteudoTiptapDB(
+            id_peticao=peticao.id_peticao,
+            conteudo_json=documento,
+            id_usuario=int(usuario.id),
+        )
+    )
     versao = VersaoPeticaoDB(
         id_peticao=peticao.id_peticao,
         numero_versao=1,
-        conteudo=conteudo,
+        conteudo=_texto_documento_tiptap(documento),
         id_usuario=int(usuario.id),
     )
     sessao.add(versao)
@@ -383,6 +459,73 @@ def criar_peticao(
     sessao.commit()
     sessao.refresh(peticao)
     return _saida_peticao(sessao, peticao)
+
+
+@router.put(
+    "/api/v1/peticoes/{peticao_id}/modelos/{modelo_id}",
+    response_model=PeticaoConteudoTiptapSaida,
+)
+def aplicar_modelo_peticao(
+    peticao_id: int,
+    modelo_id: int,
+    usuario: UsuarioAtual = Depends(exigir_advogado),
+    sessao: Session = Depends(obter_sessao),
+) -> PeticaoConteudoTiptapSaida:
+    peticao = _peticao_autorizada(sessao, peticao_id, usuario, edicao=True)
+    if peticao.status not in {"rascunho", "rejeitada"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Somente rascunhos ou petições rejeitadas podem ser editados.",
+        )
+    modelo = sessao.get(ModeloPeticaoDB, modelo_id)
+    if modelo is None or not modelo.ativo:
+        raise HTTPException(status_code=404, detail="Modelo de petição não encontrado ou inativo.")
+    processo = sessao.get(ProcessoDB, peticao.id_processo)
+    conta = sessao.get(UsuarioDB, int(usuario.id))
+    if processo is None or conta is None:
+        raise HTTPException(status_code=404, detail="Processo ou usuário não encontrado.")
+
+    documento = _substituir_variaveis_documento(
+        modelo.conteudo_json,
+        _variaveis_modelo(sessao, processo, conta),
+    )
+    agora = datetime.now(timezone.utc)
+    conteudo_texto = _texto_documento_tiptap(documento)
+    registro_documento = sessao.get(PeticaoConteudoTiptapDB, peticao_id)
+    documento_alterado = (
+        registro_documento is None or registro_documento.conteudo_json != documento
+    )
+    if registro_documento is None:
+        registro_documento = PeticaoConteudoTiptapDB(id_peticao=peticao_id)
+        sessao.add(registro_documento)
+    registro_documento.conteudo_json = documento
+    registro_documento.id_usuario = int(usuario.id)
+    registro_documento.atualizado_em = agora
+    ultima = _versao_atual(sessao, peticao_id)
+    if documento_alterado:
+        sessao.add(
+            VersaoPeticaoDB(
+                id_peticao=peticao_id,
+                numero_versao=(ultima.numero_versao if ultima else 0) + 1,
+                conteudo=conteudo_texto,
+                id_usuario=int(usuario.id),
+            )
+        )
+    registrar_auditoria(
+        sessao,
+        usuario_id=int(usuario.id),
+        processo_id=peticao.id_processo,
+        operacao="aplicacao_modelo_peticao",
+        descricao=f"Modelo {modelo.nome} aplicado à petição {peticao_id}.",
+        dados={"id_peticao": peticao_id, "id_modelo": modelo_id},
+    )
+    sessao.commit()
+    return PeticaoConteudoTiptapSaida(
+        id_peticao=peticao_id,
+        conteudo_json=documento,
+        id_usuario=int(usuario.id),
+        atualizado_em=agora,
+    )
 
 
 @router.get("/api/v1/peticoes/{peticao_id}", response_model=PeticaoSaida)
@@ -443,6 +586,11 @@ def salvar_conteudo_tiptap_peticao(
     else:
         raise RuntimeError(f"Banco de dados sem suporte a upsert: {dialect}.")
 
+    registro_anterior = sessao.get(PeticaoConteudoTiptapDB, peticao_id)
+    documento_alterado = (
+        registro_anterior is None
+        or registro_anterior.conteudo_json != entrada.conteudo_json
+    )
     sessao.execute(
         inserir(PeticaoConteudoTiptapDB)
         .values(**valores)
@@ -455,6 +603,17 @@ def salvar_conteudo_tiptap_peticao(
             },
         )
     )
+    conteudo_texto = _texto_documento_tiptap(entrada.conteudo_json)
+    ultima = _versao_atual(sessao, peticao_id)
+    if documento_alterado:
+        sessao.add(
+            VersaoPeticaoDB(
+                id_peticao=peticao_id,
+                numero_versao=(ultima.numero_versao if ultima else 0) + 1,
+                conteudo=conteudo_texto,
+                id_usuario=int(usuario.id),
+            )
+        )
     registrar_auditoria(
         sessao,
         usuario_id=int(usuario.id),
@@ -496,11 +655,11 @@ def atualizar_peticao(
     alteracoes = entrada.model_dump(exclude_unset=True)
     if "conteudo" in alteracoes and alteracoes["conteudo"] is None:
         raise HTTPException(status_code=422, detail="O conteúdo da petição não pode ser nulo.")
-    for campo in ("tipo", "descricao"):
+    for campo in ("nome", "tipo", "descricao"):
         if campo in alteracoes:
             valor = alteracoes[campo]
-            if campo == "tipo" and valor is None:
-                raise HTTPException(status_code=422, detail="O tipo da petição não pode ser nulo.")
+            if campo in {"nome", "tipo"} and valor is None:
+                raise HTTPException(status_code=422, detail=f"O campo {campo} da petição não pode ser nulo.")
             setattr(peticao, campo, valor.strip() if isinstance(valor, str) else valor)
 
     conteudo = alteracoes.get("conteudo")
@@ -518,6 +677,18 @@ def atualizar_peticao(
             )
         else:
             numero_versao = ultima.numero_versao
+        registro_documento = sessao.get(PeticaoConteudoTiptapDB, peticao_id)
+        if registro_documento is None:
+            sessao.add(
+                PeticaoConteudoTiptapDB(
+                    id_peticao=peticao_id,
+                    conteudo_json=_documento_de_texto(conteudo),
+                    id_usuario=int(usuario.id),
+                )
+            )
+        else:
+            registro_documento.conteudo_json = _documento_de_texto(conteudo)
+            registro_documento.id_usuario = int(usuario.id)
     else:
         ultima = _versao_atual(sessao, peticao.id_peticao)
         numero_versao = ultima.numero_versao if ultima else 0
@@ -952,12 +1123,21 @@ def exportar_peticao(
     versao = _versao_atual(sessao, peticao_id)
     if versao is None:
         raise HTTPException(status_code=404, detail="A petição ainda não possui conteúdo salvo.")
+    documento = sessao.get(PeticaoConteudoTiptapDB, peticao_id)
 
     if formato == "docx":
-        conteudo = gerar_docx(versao.conteudo)
+        conteudo = (
+            gerar_docx_tiptap(documento.conteudo_json)
+            if documento is not None
+            else gerar_docx(versao.conteudo)
+        )
         media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     else:
-        conteudo = gerar_pdf(versao.conteudo)
+        conteudo = (
+            gerar_pdf_tiptap(documento.conteudo_json)
+            if documento is not None
+            else gerar_pdf(versao.conteudo)
+        )
         media_type = "application/pdf"
     registrar_auditoria(
         sessao,

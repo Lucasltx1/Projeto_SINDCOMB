@@ -22,7 +22,7 @@ export type ModeloPeticao = {
   id_modelo: number;
   nome: string;
   tipo: string;
-  conteudo: string;
+  conteudo_json: JSONContent;
   ativo: boolean;
   criado_em?: string;
 };
@@ -88,6 +88,7 @@ export type Documento = {
 
 export type Peticao = {
   id_peticao: number;
+  nome?: string | null;
   tipo: string;
   status: "rascunho" | "em_revisao" | "aprovada" | "rejeitada" | "protocolada" | string;
   versao_atual: number;
@@ -301,14 +302,19 @@ const api = {
         headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify({ conteudo_json }),
       }),
+    aplicarModelo: (id: number, modeloId: number, csrfToken: string) =>
+      request<PeticaoConteudoTiptap>(`/api/v1/peticoes/${id}/modelos/${modeloId}`, {
+        method: "PUT",
+        headers: { "X-CSRF-Token": csrfToken },
+      }),
     listarModelos: () => request<ModeloPeticao[]>("/api/v1/peticoes/modelos"),
-    criarModelo: (payload: { nome: string; tipo: string; conteudo: string }, csrfToken: string) =>
+    criarModelo: (payload: { nome: string; tipo: string; conteudo_json: JSONContent }, csrfToken: string) =>
       request<ModeloPeticao>("/api/v1/peticoes/modelos", {
         method: "POST",
         headers: { "X-CSRF-Token": csrfToken },
         body: JSON.stringify(payload),
       }),
-    atualizarModelo: (id: number, payload: Partial<ModeloPeticao> & { ativo?: boolean }, csrfToken: string) =>
+    atualizarModelo: (id: number, payload: Partial<Pick<ModeloPeticao, "nome" | "tipo" | "conteudo_json">> & { ativo?: boolean }, csrfToken: string) =>
       request<ModeloPeticao>(`/api/v1/peticoes/modelos/${id}`, {
         method: "PATCH",
         headers: { "X-CSRF-Token": csrfToken },
@@ -319,7 +325,17 @@ const api = {
         method: "DELETE",
         headers: { "X-CSRF-Token": csrfToken },
       }),
-    criar: (processoId: string, payload: { id_modelo?: number; tipo?: string; conteudo?: string }, csrfToken: string) =>
+    criar: (
+      processoId: string,
+      payload: {
+        id_modelo?: number;
+        nome?: string;
+        tipo?: string;
+        conteudo?: string;
+        conteudo_json?: JSONContent;
+      },
+      csrfToken: string,
+    ) =>
       request<Peticao>(`/api/v1/processos/${encodeURIComponent(processoId)}/peticoes`, {
         method: "POST",
         headers: { "X-CSRF-Token": csrfToken },
