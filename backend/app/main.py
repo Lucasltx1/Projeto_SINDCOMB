@@ -19,7 +19,7 @@ from app.modulos.processos.prazos_router import router as prazos_router
 from app.modulos.processos.notificacoes_router import router as notificacoes_router
 from app.modulos.processos.router import router as processos_router
 from app.background_worker import executar_workers
-from app.nucleo.database import criar_tabelas, engine
+from app.nucleo.database import engine
 from app.nucleo.limite_corpo_upload import LimiteCorpoUploadMiddleware
 from app.nucleo.rate_limit import aplicar_rate_limit
 from app.nucleo.seguranca_config import validar_configuracao_seguranca
@@ -33,8 +33,6 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     redis = Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), decode_responses=True)
     _app.state.rate_limit_redis = redis
     try:
-        # Bootstrap PostgreSQL, migra a outbox e inicia os workers.
-        criar_tabelas()
         trabalhador = asyncio.create_task(executar_workers(), name="sindcomb-background-workers")
         try:
             yield
