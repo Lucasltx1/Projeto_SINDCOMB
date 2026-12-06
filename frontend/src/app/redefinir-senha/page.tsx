@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { getApiBaseUrl } from "@/lib/api-url";
 
 export default function RedefinirSenhaPage() {
@@ -68,9 +70,9 @@ export default function RedefinirSenhaPage() {
         </CardHeader>
         <CardContent>
           <form className="grid gap-4" onSubmit={redefinir}>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="nova-senha">
+            <Label className="grid gap-2 text-sm font-medium" htmlFor="nova-senha">
               Nova senha
-              <input
+              <Input
                 id="nova-senha"
                 type="password"
                 autoComplete="new-password"
@@ -79,12 +81,12 @@ export default function RedefinirSenhaPage() {
                 required
                 value={novaSenha}
                 onChange={(evento) => setNovaSenha(evento.target.value)}
-                className="h-10 rounded-md border border-input bg-background px-3 font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="font-normal"
               />
-            </label>
-            <label className="grid gap-2 text-sm font-medium" htmlFor="confirmacao">
+            </Label>
+            <Label className="grid gap-2 text-sm font-medium" htmlFor="confirmacao">
               Confirme a nova senha
-              <input
+              <Input
                 id="confirmacao"
                 type="password"
                 autoComplete="new-password"
@@ -93,9 +95,9 @@ export default function RedefinirSenhaPage() {
                 required
                 value={confirmacao}
                 onChange={(evento) => setConfirmacao(evento.target.value)}
-                className="h-10 rounded-md border border-input bg-background px-3 font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="font-normal"
               />
-            </label>
+            </Label>
             {mensagem && <p role="status" className="text-sm text-foreground">{mensagem}</p>}
             {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
             <Button type="submit" disabled={carregando || Boolean(mensagem)}>
