@@ -770,16 +770,6 @@ export default function AdminPage() {
         </CardContent>
       </Card>
 
-      <footer className="flex flex-wrap gap-4">
-        <Link href="/" className="underline">
-          Página inicial
-        </Link>
-
-        <Link href="/processos" className="underline">
-          Processos
-        </Link>
-      </footer>
-
       <Dialog
         open={exclusaoPendente !== null}
         onOpenChange={(open) => {
