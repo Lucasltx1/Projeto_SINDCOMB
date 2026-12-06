@@ -9,6 +9,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -211,12 +212,14 @@ export default function ModelosPage() {
                 <p className="font-semibold">
                   {modelo.nome} · {modelo.tipo} {modelo.ativo ? "" : "(inativo)"}
                 </p>
-                <details className="mt-2">
-                  <summary className="cursor-pointer text-sm">Prévia</summary>
-                  <pre className="mt-2 whitespace-pre-wrap text-sm">
-                    {textoDocumento(modelo.conteudo_json)}
-                  </pre>
-                </details>
+                <Collapsible className="mt-2">
+                  <CollapsibleTrigger className="cursor-pointer text-sm">Prévia</CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <pre className="mt-2 whitespace-pre-wrap text-sm">
+                      {textoDocumento(modelo.conteudo_json)}
+                    </pre>
+                  </CollapsibleContent>
+                </Collapsible>
               </div>
               {advogado && (
                 <div className="flex gap-2">

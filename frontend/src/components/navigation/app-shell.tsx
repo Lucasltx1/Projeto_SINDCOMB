@@ -20,6 +20,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
+import { Button } from "@/components/ui/button";
 
 const ROTAS_PUBLICAS = ["/login", "/recuperar_senha", "/redefinir-senha", "/verificar-email"];
 
@@ -107,10 +108,11 @@ export function AppShell({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <div className="min-h-screen bg-[#f4f6fb] text-slate-900">
       {menuAberto && (
-        <button
+        <Button
           type="button"
           aria-label="Fechar menu"
-          className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[2px] lg:hidden"
+          variant="ghost"
+          className="fixed inset-0 z-40 rounded-none bg-slate-950/45 p-0 shadow-none backdrop-blur-[2px] hover:bg-slate-950/45 lg:hidden"
           onClick={() => setMenuAberto(false)}
         />
       )}
@@ -136,14 +138,16 @@ export function AppShell({ children }: Readonly<{ children: ReactNode }>) {
               ACOMPANHAMENTO PROCESSUAL
             </span>
           </Link>
-          <button
+          <Button
             type="button"
             aria-label="Fechar menu"
+            variant="ghost"
+            size="icon"
             onClick={() => setMenuAberto(false)}
             className="ml-3 rounded-lg p-2 text-slate-300 transition hover:bg-white/10 hover:text-white lg:hidden"
           >
             <X className="size-5" />
-          </button>
+          </Button>
         </div>
 
         <div className="mx-5 h-px bg-white/10" />
@@ -185,15 +189,16 @@ export function AppShell({ children }: Readonly<{ children: ReactNode }>) {
                   <span className="mt-0.5 block text-xs capitalize text-slate-400">{perfil.papel}</span>
                 </span>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => void sair()}
                 disabled={saindo}
-                className="mt-4 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs font-medium text-slate-400 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-50"
+                className="mt-4 flex h-auto w-full items-center justify-start gap-2 rounded-lg px-2 py-2 text-left text-xs font-medium text-slate-400 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-50"
               >
                 <LogOut className="size-4" />
                 {saindo ? "Encerrando sessão…" : "Encerrar sessão"}
-              </button>
+              </Button>
             </>
           ) : carregandoPerfil ? (
             <p role="status" className="text-xs text-slate-400">Verificando sessão…</p>
@@ -211,15 +216,17 @@ export function AppShell({ children }: Readonly<{ children: ReactNode }>) {
 
       <div className="min-w-0 lg:ml-[280px]">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-xl lg:hidden">
-          <button
+          <Button
             type="button"
             aria-label="Abrir menu"
             aria-expanded={menuAberto}
+            variant="outline"
+            size="icon"
             onClick={() => setMenuAberto(true)}
             className="rounded-xl border border-slate-200 p-2 text-slate-700 transition hover:bg-slate-100"
           >
             <Menu className="size-5" />
-          </button>
+          </Button>
           <Image src="/sindcomb-logo-recortado.png" alt="" width={100} height={44} className="h-9 w-[84px] object-contain" />
           <span className="ml-auto text-xs font-medium text-slate-500">Acompanhamento Processual</span>
         </header>

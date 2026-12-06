@@ -6,6 +6,8 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { getApiBaseUrl } from "@/lib/api-url";
 
 type Usuario = { nome: string; papel: string; primeiro_acesso: boolean };
@@ -116,9 +118,9 @@ export default function LoginPage() {
             perfil.primeiro_acesso ? (
               <form className="grid gap-4" onSubmit={alterarSenhaInicial}>
                 <p className="text-sm">Defina uma nova senha para concluir seu primeiro acesso.</p>
-                <label className="grid gap-2 text-sm font-medium" htmlFor="nova-senha">
+                <Label className="grid gap-2 text-sm font-medium" htmlFor="nova-senha">
                   Nova senha (mínimo de 12 caracteres)
-                  <input
+                  <Input
                     id="nova-senha"
                     type="password"
                     autoComplete="new-password"
@@ -127,12 +129,12 @@ export default function LoginPage() {
                     required
                     value={novaSenha}
                     onChange={(evento) => setNovaSenha(evento.target.value)}
-                    className="h-10 rounded-md border border-input bg-background px-3 font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="font-normal"
                   />
-                </label>
-                <label className="grid gap-2 text-sm font-medium" htmlFor="confirmacao-senha">
+                </Label>
+                <Label className="grid gap-2 text-sm font-medium" htmlFor="confirmacao-senha">
                   Confirme a nova senha
-                  <input
+                  <Input
                     id="confirmacao-senha"
                     type="password"
                     autoComplete="new-password"
@@ -141,9 +143,9 @@ export default function LoginPage() {
                     required
                     value={confirmacao}
                     onChange={(evento) => setConfirmacao(evento.target.value)}
-                    className="h-10 rounded-md border border-input bg-background px-3 font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="font-normal"
                   />
-                </label>
+                </Label>
                 {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
                 <Button type="submit" disabled={carregando}>
                   {carregando ? "Salvando…" : "Salvar nova senha"}
@@ -170,9 +172,9 @@ export default function LoginPage() {
             )
           ) : (
             <form className="grid gap-4" onSubmit={entrar}>
-              <label className="grid gap-2 text-sm font-medium" htmlFor="usuario">
+              <Label className="grid gap-2 text-sm font-medium" htmlFor="usuario">
                 E-mail ou usuário
-                <input
+                <Input
                   id="usuario"
                   name="usuario"
                   autoComplete="username"
@@ -180,21 +182,21 @@ export default function LoginPage() {
                   maxLength={255}
                   value={usuario}
                   onChange={(evento) => setUsuario(evento.target.value)}
-                  className="h-10 rounded-md border border-input bg-background px-3 font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="font-normal"
                 />
-              </label>
-              <label className="grid gap-2 text-sm font-medium" htmlFor="senha">
+              </Label>
+              <Label className="grid gap-2 text-sm font-medium" htmlFor="senha">
                 Senha
-                <input
+                <Input
                   id="senha"
                   type="password"
                   autoComplete="current-password"
                   required
                   value={senha}
                   onChange={(evento) => setSenha(evento.target.value)}
-                  className="h-10 rounded-md border border-input bg-background px-3 font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="font-normal"
                 />
-              </label>
+              </Label>
               {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
               <Button type="submit" disabled={carregando}>
                 {carregando ? "Entrando…" : "Entrar"}

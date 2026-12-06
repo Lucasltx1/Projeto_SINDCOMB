@@ -4,6 +4,15 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import type { Prazo as PrazoApi, StatusPrazo } from "@/lib/api";
 import PrazosCalendario from "./prazosCalendario";
@@ -95,27 +104,31 @@ export default function PrazosPage() {
 
           <section className="space-y-4">
             <div className="flex flex-wrap items-end gap-3">
-              <label className="grid gap-1 text-sm">
+              <Label className="grid gap-1 text-sm" htmlFor="filtro-status">
                 Status
-                <select
-                  className="h-10 rounded-md border bg-background px-3"
-                  value={status}
-                  onChange={(evento) => atualizarFiltroStatus(evento.target.value as StatusPrazo | "")}
+                <Select
+                  value={status || "todos"}
+                  onValueChange={(valor) => atualizarFiltroStatus(valor === "todos" ? "" : valor as StatusPrazo)}
                 >
-                  <option value="">Todos</option>
-                  {Object.entries(statusLabels).map(([valor, rotulo]) => (
-                    <option key={valor} value={valor}>{rotulo}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                <input
-                  type="checkbox"
+                  <SelectTrigger id="filtro-status" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos</SelectItem>
+                    {Object.entries(statusLabels).map(([valor, rotulo]) => (
+                      <SelectItem key={valor} value={valor}>{rotulo}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Label>
+              <Label className="flex items-center gap-2 self-end pb-2 text-sm" htmlFor="filtro-atrasados">
+                <Checkbox
+                  id="filtro-atrasados"
                   checked={atrasados}
-                  onChange={(evento) => atualizarFiltroAtrasados(evento.target.checked)}
+                  onCheckedChange={(checked) => atualizarFiltroAtrasados(checked === true)}
                 />
                 Somente atrasados
-              </label>
+              </Label>
               <Button className="self-end" variant="outline" onClick={atualizarLista}>
                 Atualizar
               </Button>
