@@ -1,6 +1,8 @@
 from datetime import date, datetime, timezone
+from io import BytesIO
 import unittest
 
+from docx import Document
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import BigInteger, create_engine, select
@@ -14,6 +16,7 @@ from app.modulos.processos.models import (
     Base,
     DocumentoDB,
     JuridicoDB,
+    ModeloPeticaoDB,
     NotificacaoInternaDB,
     PermissaoProcessoDB,
     PeticaoComentarioDB,
@@ -34,6 +37,7 @@ from app.modulos.processos.recursos_schemas import (
     PeticaoComentarioResolucao,
     PeticaoComentarioAtualizacao,
     PeticaoConteudoTiptapEntrada,
+    ModeloPeticaoEntrada,
     PeticaoProtocoloEntrada,
     PeticaoRevisorEntrada,
     SugestaoPrazoConfirmacao,
@@ -560,6 +564,78 @@ class TestExtensoesBackendProcessual(unittest.TestCase):
         self.assertEqual(len(registros), 1)
         self.assertEqual(carregado.conteudo_json, documento_atualizado)
         self.assertEqual(carregado.id_usuario, 2)
+        versoes = self.sessao.scalars(
+            select(VersaoPeticaoDB)
+            .where(VersaoPeticaoDB.id_peticao == 8)
+            .order_by(VersaoPeticaoDB.numero_versao)
+        ).all()
+        self.assertEqual([versao.conteudo for versao in versoes], ["Primeira versão", "Versão atual"])
+        versoes[-1].conteudo = "Conteúdo legado desatualizado"
+        self.sessao.commit()
+        exportacao = peticoes_router.exportar_peticao(
+            8,
+            "docx",
+            self.advogada_um,
+            self.sessao,
+        )
+        texto_exportado = "\n".join(
+            paragrafo.text for paragrafo in Document(BytesIO(exportacao.body)).paragraphs
+        )
+        self.assertIn("Versão atual", texto_exportado)
+        self.assertNotIn("Conteúdo legado desatualizado", texto_exportado)
+
+    def test_model_template_json_is_applied_and_snapshotted(self):
+        self.sessao.add(
+            PeticaoDB(
+                id_peticao=9,
+                id_processo=10,
+                id_usuario=1,
+                tipo="Manifestação",
+                status="rascunho",
+            )
+        )
+        self.sessao.add(
+            ModeloPeticaoDB(
+                id_modelo=90,
+                nome="Manifestação simples",
+                tipo="Manifestação",
+                conteudo_json={
+                    "type": "doc",
+                    "content": [
+                        {
+                            "type": "paragraph",
+                            "content": [
+                                {"type": "text", "text": "Processo {{processo_numero}}"}
+                            ],
+                        }
+                    ],
+                },
+                ativo=True,
+            )
+        )
+        self.sessao.commit()
+
+        modelo_entrada = ModeloPeticaoEntrada(
+            nome="Modelo válido",
+            tipo="Manifestação",
+            conteudo_json={"type": "doc", "content": [{"type": "paragraph"}]},
+        )
+        self.assertEqual(modelo_entrada.conteudo_json["type"], "doc")
+
+        aplicado = peticoes_router.aplicar_modelo_peticao(
+            9,
+            90,
+            self.advogada_um,
+            self.sessao,
+        )
+        self.assertEqual(
+            aplicado.conteudo_json["content"][0]["content"][0]["text"],
+            "Processo 0000001-00.2026.8.19.0001",
+        )
+        versao = self.sessao.scalar(
+            select(VersaoPeticaoDB).where(VersaoPeticaoDB.id_peticao == 9)
+        )
+        self.assertEqual(versao.conteudo, "Processo 0000001-00.2026.8.19.0001")
 
     def test_tiptap_content_rejects_non_documents_oversized_and_locked_petitions(self):
         with self.assertRaises(ValidationError):

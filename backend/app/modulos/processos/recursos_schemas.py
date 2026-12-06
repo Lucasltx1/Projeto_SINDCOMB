@@ -45,21 +45,35 @@ class ComentarioProcessoSaida(BaseModel):
 class ModeloPeticaoEntrada(BaseModel):
     nome: str = Field(min_length=2, max_length=150)
     tipo: str = Field(min_length=2, max_length=100)
-    conteudo: str = Field(min_length=1, max_length=200_000)
+    conteudo_json: dict[str, object]
+
+    @field_validator("conteudo_json")
+    @classmethod
+    def validar_documento_tiptap(cls, valor: dict[str, object]) -> dict[str, object]:
+        return PeticaoConteudoTiptapEntrada(
+            conteudo_json=valor
+        ).conteudo_json
 
 
 class ModeloPeticaoAtualizacao(BaseModel):
     nome: str | None = Field(default=None, min_length=2, max_length=150)
     tipo: str | None = Field(default=None, min_length=2, max_length=100)
-    conteudo: str | None = Field(default=None, min_length=1, max_length=200_000)
+    conteudo_json: dict[str, object] | None = None
     ativo: bool | None = None
+
+    @field_validator("conteudo_json")
+    @classmethod
+    def validar_documento_tiptap(cls, valor: dict[str, object] | None) -> dict[str, object] | None:
+        if valor is None:
+            return valor
+        return PeticaoConteudoTiptapEntrada(conteudo_json=valor).conteudo_json
 
 
 class ModeloPeticaoSaida(BaseModel):
     id_modelo: int
     nome: str
     tipo: str
-    conteudo: str
+    conteudo_json: dict[str, object]
     ativo: bool
     criado_por: int | None
     criado_em: datetime
@@ -71,15 +85,25 @@ class PeticaoCriacao(BaseModel):
     tipo: str | None = Field(default=None, min_length=2, max_length=100)
     descricao: str | None = Field(default=None, max_length=5_000)
     conteudo: str | None = Field(default=None, min_length=1, max_length=200_000)
+    conteudo_json: dict[str, object] | None = None
     id_modelo: int | None = None
 
     @model_validator(mode="after")
     def exigir_conteudo_ou_modelo(self):
-        if self.conteudo is None and self.id_modelo is None:
-            raise ValueError("Informe o conteúdo da petição ou selecione um modelo.")
         if self.id_modelo is None and self.tipo is None:
             raise ValueError("Informe o tipo da petição.")
+        if self.conteudo is not None and self.conteudo_json is not None:
+            raise ValueError("Informe o conteúdo em texto ou no formato Tiptap, não ambos.")
+        if self.id_modelo is not None and (self.conteudo is not None or self.conteudo_json is not None):
+            raise ValueError("Selecione um modelo ou informe o conteúdo, não ambos.")
         return self
+
+    @field_validator("conteudo_json")
+    @classmethod
+    def validar_documento_tiptap(cls, valor: dict[str, object] | None) -> dict[str, object] | None:
+        if valor is None:
+            return valor
+        return PeticaoConteudoTiptapEntrada(conteudo_json=valor).conteudo_json
 
 
 class PeticaoAtualizacao(BaseModel):

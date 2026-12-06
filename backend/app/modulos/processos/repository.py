@@ -256,7 +256,7 @@ def limpar_referencias_pessoa(
         (DocumentoDB, ("nome",), "id_usuario"),
         (PeticaoDB, ("tipo", "descricao"), "id_usuario"),
         (VersaoPeticaoDB, ("conteudo",), "id_usuario"),
-        (ModeloPeticaoDB, ("nome", "tipo", "conteudo"), "criado_por"),
+        (ModeloPeticaoDB, ("nome", "tipo", "conteudo_json"), "criado_por"),
         (PrazoDB, ("descricao",), "id_usuario"),
         (PeticaoComentarioDB, ("conteudo",), "id_usuario"),
         (PeticaoProtocoloDB, ("numero_protocolo", "tribunal", "observacao"), "id_usuario"),
@@ -269,6 +269,12 @@ def limpar_referencias_pessoa(
             for campo in campos:
                 valor = getattr(registro, campo)
                 if isinstance(valor, str):
+                    novo_valor, foi_alterado = _sanitizar_valor(valor, termos)
+                    if foi_alterado:
+                        setattr(registro, campo, novo_valor)
+                        mudou = True
+                        conteudo_alterado = True
+                elif isinstance(valor, (dict, list)):
                     novo_valor, foi_alterado = _sanitizar_valor(valor, termos)
                     if foi_alterado:
                         setattr(registro, campo, novo_valor)

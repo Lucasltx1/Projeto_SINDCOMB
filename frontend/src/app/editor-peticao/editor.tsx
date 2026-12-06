@@ -7,6 +7,22 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 import ToolbarFormatacao from "./toolbar-formatacao";
@@ -24,6 +40,8 @@ function textoParaDocumento(texto: string): JSONContent {
 export default function EditorComponent({ peticaoId }: { peticaoId: number }) {
   const queryClient = useQueryClient();
   const [documentoCarregadoId, setDocumentoCarregadoId] = useState<number | null>(null);
+  const [modeloSelecionado, setModeloSelecionado] = useState("");
+  const [confirmarAplicacao, setConfirmarAplicacao] = useState(false);
   const documentoCarregadoRef = useRef<number | null>(null);
   const chaveConteudo = ["peticoes", peticaoId, "conteudo-tiptap"] as const;
   const peticaoQuery = useQuery({
@@ -37,6 +55,10 @@ export default function EditorComponent({ peticaoId }: { peticaoId: number }) {
     queryFn: () => api.peticoes.conteudoTiptap(peticaoId),
     refetchOnMount: "always",
     retry: false,
+  });
+  const modelosQuery = useQuery({
+    queryKey: ["peticoes", "modelos"],
+    queryFn: api.peticoes.listarModelos,
   });
   const editor = useEditor({
     extensions: [
@@ -69,6 +91,23 @@ export default function EditorComponent({ peticaoId }: { peticaoId: number }) {
     },
     onError: (erro: Error) => {
       toast.error(erro.message || "Não foi possível salvar a petição.");
+    },
+  });
+  const aplicarModeloMutation = useMutation({
+    mutationFn: async () => {
+      const { csrf_token } = await api.auth.csrf();
+      return api.peticoes.aplicarModelo(peticaoId, Number(modeloSelecionado), csrf_token);
+    },
+    onSuccess: (documento) => {
+      editor?.commands.setContent(documento.conteudo_json);
+      queryClient.setQueryData(chaveConteudo, documento);
+      void queryClient.invalidateQueries({ queryKey: ["peticoes", "versoes", peticaoId] });
+      setConfirmarAplicacao(false);
+      setModeloSelecionado("");
+      toast.success("Modelo aplicado à petição.");
+    },
+    onError: (erro: Error) => {
+      toast.error(erro.message || "Não foi possível aplicar o modelo.");
     },
   });
 
@@ -132,12 +171,58 @@ export default function EditorComponent({ peticaoId }: { peticaoId: number }) {
 
   return (
     <div className="overflow-hidden rounded-lg border">
+      {modelosQuery.data && modelosQuery.data.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b p-2">
+          <Select value={modeloSelecionado} onValueChange={setModeloSelecionado}>
+            <SelectTrigger aria-label="Modelo para aplicar" className="w-64">
+              <SelectValue placeholder="Selecionar modelo" />
+            </SelectTrigger>
+            <SelectContent>
+              {modelosQuery.data.map((modelo) => (
+                <SelectItem key={modelo.id_modelo} value={String(modelo.id_modelo)}>
+                  {modelo.nome} · {modelo.tipo}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!modeloSelecionado || aplicarModeloMutation.isPending}
+            onClick={() => setConfirmarAplicacao(true)}
+          >
+            Aplicar modelo
+          </Button>
+        </div>
+      )}
       <ToolbarFormatacao
         editor={editor}
         saving={salvarMutation.isPending}
         onSave={() => salvarMutation.mutate(editor.getJSON())}
       />
       <EditorContent editor={editor} />
+      <Dialog open={confirmarAplicacao} onOpenChange={setConfirmarAplicacao}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Substituir conteúdo da petição?</DialogTitle>
+            <DialogDescription>
+              O modelo selecionado substituirá todo o conteúdo atual. A aplicação ficará salva como uma nova versão.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmarAplicacao(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={aplicarModeloMutation.isPending}
+              onClick={() => aplicarModeloMutation.mutate()}
+            >
+              Confirmar aplicação
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
