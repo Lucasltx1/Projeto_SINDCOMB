@@ -43,6 +43,7 @@ _EXTENSOES_POSTGRES = (
     # Preserva o histórico jurídico, removendo apenas a referência de autoria
     # quando um advogado é excluído pelo administrador.
     "ALTER TABLE public.peticao ALTER COLUMN id_usuario DROP NOT NULL",
+    "ALTER TABLE public.peticao ADD COLUMN IF NOT EXISTS nome VARCHAR(150)",
     "ALTER TABLE public.prazo ALTER COLUMN id_usuario DROP NOT NULL",
     "ALTER TABLE public.peticao DROP CONSTRAINT IF EXISTS peticao_id_usuario_fkey",
     "ALTER TABLE public.peticao ADD CONSTRAINT peticao_id_usuario_fkey FOREIGN KEY (id_usuario) REFERENCES public.usuario(id_usuario) ON DELETE SET NULL",

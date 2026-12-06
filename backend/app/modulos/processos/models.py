@@ -333,6 +333,7 @@ class PeticaoDB(Base):
     id_usuario: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("usuario.id_usuario", ondelete="SET NULL"), nullable=True
     )
+    nome: Mapped[str | None] = mapped_column(String(150), nullable=True)
     tipo: Mapped[str] = mapped_column(String(100))
     descricao: Mapped[str | None] = mapped_column(Text, nullable=True)
     data_peticao: Mapped[datetime] = mapped_column(

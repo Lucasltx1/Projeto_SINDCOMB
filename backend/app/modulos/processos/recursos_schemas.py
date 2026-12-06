@@ -82,6 +82,7 @@ class ModeloPeticaoSaida(BaseModel):
 
 
 class PeticaoCriacao(BaseModel):
+    nome: str | None = Field(default=None, min_length=2, max_length=150)
     tipo: str | None = Field(default=None, min_length=2, max_length=100)
     descricao: str | None = Field(default=None, max_length=5_000)
     conteudo: str | None = Field(default=None, min_length=1, max_length=200_000)
@@ -107,6 +108,7 @@ class PeticaoCriacao(BaseModel):
 
 
 class PeticaoAtualizacao(BaseModel):
+    nome: str | None = Field(default=None, min_length=2, max_length=150)
     tipo: str | None = Field(default=None, min_length=2, max_length=100)
     descricao: str | None = Field(default=None, max_length=5_000)
     conteudo: str | None = Field(default=None, min_length=1, max_length=200_000)
@@ -286,6 +288,7 @@ class PeticaoSaida(BaseModel):
     id_peticao: int
     id_processo: int
     id_usuario: int | None
+    nome: str | None
     tipo: str
     descricao: str | None
     data_peticao: datetime

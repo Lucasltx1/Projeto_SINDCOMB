@@ -135,6 +135,7 @@ def _saida_peticao(sessao: Session, peticao: PeticaoDB) -> PeticaoSaida:
         id_peticao=peticao.id_peticao,
         id_processo=peticao.id_processo,
         id_usuario=peticao.id_usuario,
+        nome=peticao.nome,
         tipo=peticao.tipo,
         descricao=peticao.descricao,
         data_peticao=peticao.data_peticao,
@@ -163,6 +164,7 @@ def _saidas_peticoes(
             id_peticao=peticao.id_peticao,
             id_processo=peticao.id_processo,
             id_usuario=peticao.id_usuario,
+            nome=peticao.nome,
             tipo=peticao.tipo,
             descricao=peticao.descricao,
             data_peticao=peticao.data_peticao,
@@ -425,6 +427,7 @@ def criar_peticao(
     peticao = PeticaoDB(
         id_processo=processo_id,
         id_usuario=int(usuario.id),
+        nome=entrada.nome.strip() if entrada.nome else (modelo.nome if modelo else tipo),
         tipo=tipo,
         descricao=entrada.descricao,
         status="rascunho",
@@ -652,11 +655,11 @@ def atualizar_peticao(
     alteracoes = entrada.model_dump(exclude_unset=True)
     if "conteudo" in alteracoes and alteracoes["conteudo"] is None:
         raise HTTPException(status_code=422, detail="O conteúdo da petição não pode ser nulo.")
-    for campo in ("tipo", "descricao"):
+    for campo in ("nome", "tipo", "descricao"):
         if campo in alteracoes:
             valor = alteracoes[campo]
-            if campo == "tipo" and valor is None:
-                raise HTTPException(status_code=422, detail="O tipo da petição não pode ser nulo.")
+            if campo in {"nome", "tipo"} and valor is None:
+                raise HTTPException(status_code=422, detail=f"O campo {campo} da petição não pode ser nulo.")
             setattr(peticao, campo, valor.strip() if isinstance(valor, str) else valor)
 
     conteudo = alteracoes.get("conteudo")
