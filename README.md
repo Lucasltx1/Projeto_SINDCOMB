@@ -1,4 +1,4 @@
-# SINDCOMB — Sistema de Acompanhamento Processual
+# SINDCOMB — Sistema de Acompanhamento Processual [![CI backend](https://github.com/Lucasltx1/Projeto_SINDCOMB/actions/workflows/docker-backend.yml/badge.svg)](https://github.com/Lucasltx1/Projeto_SINDCOMB/actions/workflows/docker-backend.yml) [![CI frontend](https://github.com/Lucasltx1/Projeto_SINDCOMB/actions/workflows/docker-frontend.yml/badge.svg)](https://github.com/Lucasltx1/Projeto_SINDCOMB/actions/workflows/docker-frontend.yml)
 
 Sistema para apoiar as equipes administrativa e jurídica do SINDCOMB no acompanhamento de processos, prazos, documentos, petições e notificações.
 
