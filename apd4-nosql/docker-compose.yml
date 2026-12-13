@@ -1,0 +1,25 @@
+name: sindcomb_apd4_nosql
+
+services:
+  mongodb:
+    image: mongo:7
+    # Sem porta publica: somente a rede interna da demonstracao.
+    volumes:
+      - mongo_apd4_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping: 1}).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  demo:
+    build: .
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017
+      MONGODB_DATABASE: sindcomb_apd4
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+volumes:
+  mongo_apd4_data:

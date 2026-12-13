@@ -228,6 +228,7 @@ Se já existir um volume de banco, os scripts de inicialização do PostgreSQL n
 - [`docs/seguranca-backend.md`](docs/seguranca-backend.md) — configuração e recomendações de segurança do backend.
 - [`docs/auditoria-recuperacao-senha.md`](docs/auditoria-recuperacao-senha.md) — auditoria e recuperação de senha.
 - [`backend/database/README.md`](backend/database/README.md) — esquema e procedimentos do banco de dados.
+- [`docs/banco-nosql.md`](docs/banco-nosql.md) — APD4 NoSQL com MongoDB, CRUD e demonstracao isolada.
 
 ## Segurança e produção
 
