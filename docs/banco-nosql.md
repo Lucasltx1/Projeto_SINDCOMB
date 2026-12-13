@@ -16,6 +16,28 @@
 
 **Execucao, dados e scripts:** consulte [historico_processual_nosql/README.md](../historico_processual_nosql/README.md) e [historico_processual_nosql/modelagem.md](../historico_processual_nosql/modelagem.md).
 
-**Verificacao e evidencias:** execute `docker compose -f historico_processual_nosql/docker-compose.yml up --build --abort-on-container-exit --exit-code-from demo` e o teste `docker compose -f historico_processual_nosql/docker-compose.yml run --build --rm --no-deps demo python -m unittest -v test_crud`. Os comandos estao documentados, **mas sua execucao real e as capturas de tela ainda estao pendentes de validacao pela equipe**. As capturas devem registrar a saida com CRUD e testes aprovados e ser adicionadas ao GitHub para a entrega.
+## Verificacao e evidencias (13/12/2026)
 
-**Artefatos versionados:** modelagem, arquivo de exemplo, script CRUD, testes, Dockerfile, Compose, requisitos e documentacao. A documentacao preserva a base PostgreSQL como fonte principal do SINDCOMB.
+A equipe executou o fluxo CRUD em uma instancia real de MongoDB 7 iniciada com Docker Compose. A saida registrada mostra:
+- `CREATE`: insercao do documento ficticio `APD4-DEMO-001`;
+- `READ` e `SEARCH`: consulta por numero e pesquisa por tipo de movimentacao;
+- `UPDATE`: alteracao do status e inclusao de movimentacao no array;
+- `DELETE`: exclusao do documento de demonstracao, com ausencia confirmada;
+- mensagem final `CRUD APD4: SUCESSO` e encerramento do processo de demonstracao com codigo 0.
+
+Os testes automatizados foram executados com Python `unittest` e `mongomock` (MongoDB simulado em memoria) e apresentaram **4 testes executados, 0 falhas, resultado `OK`**. Isso complementa, mas nao substitui, a demonstracao com MongoDB real.
+
+Comandos utilizados, a partir da raiz do repositorio:
+
+```powershell
+docker compose -f historico_processual_nosql/docker-compose.yml up --build --abort-on-container-exit --exit-code-from demo
+docker compose -f historico_processual_nosql/docker-compose.yml run --build --rm --no-deps demo python -m unittest -v test_crud
+```
+
+Capturas de tela versionadas na branch:
+- [Evidencia do CRUD no MongoDB real](../historico_processual_nosql/resultados_testes/crud_mongodb.png)
+- [Evidencia dos quatro testes automatizados](../historico_processual_nosql/resultados_testes/testes_automatizados.png)
+
+**Limites da validacao:** os resultados comprovam o CRUD demonstrativo e os testes unitarios isolados. Nao comprovam integracao automatica com o PostgreSQL, comportamento do frontend, uso em producao ou testes com dados judiciais reais.
+
+**Artefatos versionados:** modelagem, arquivo de exemplo, script CRUD, testes, Dockerfile, Compose, requisitos, documentacao e capturas dos resultados. A documentacao preserva a base PostgreSQL como fonte principal do SINDCOMB.
