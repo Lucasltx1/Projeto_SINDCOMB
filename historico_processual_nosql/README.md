@@ -40,8 +40,17 @@ docker compose -f historico_processual_nosql/docker-compose.yml down
 ## Execucao local / Atlas (opcional)
 Instale `pip install -r historico_processual_nosql/requirements.txt`, configure `MONGODB_URI` em uma variavel de ambiente e execute `python historico_processual_nosql/crud_mongodb.py demo`. A demonstracao exige explicitamente o nome de banco `sindcomb_apd4`. Nunca coloque URI com usuario e senha no GitHub; mantenha-a fora do repositorio.
 
-## Evidencias para a entrega
-Os scripts, dados de exemplo, modelagem, testes e esta documentacao estao versionados. **Capturas reais dos resultados ainda precisam ser feitas apos executar os testes.** Registre imagens do terminal mostrando CRUD e testes aprovados, omitindo quaisquer credenciais. Adicione as capturas no repositorio (por exemplo `historico_processual_nosql/evidencias/`) antes da entrega.
+## Resultados dos testes e evidencias
+
+Em 13/12/2026, o CRUD demonstrativo foi executado no MongoDB real por Docker Compose, com `CREATE`, `READ`, `SEARCH`, `UPDATE`, `DELETE` e mensagem final `CRUD APD4: SUCESSO` (processo encerrado com codigo 0).
+
+Os quatro testes automatizados com `unittest` e `mongomock` foram executados e terminaram em `Ran 4 tests` e `OK`, sem falhas.
+
+Capturas versionadas:
+- [CRUD em MongoDB real](resultados_testes/crud_mongodb.png)
+- [Testes automatizados aprovados](resultados_testes/testes_automatizados.png)
+
+Esta e uma prova de conceito isolada, com dados ficticios. Os testes nao validam integracao com o banco relacional, API ou interface de producao. Consulte [a documentacao tecnica](../docs/banco-nosql.md) para o detalhamento e os limites da validacao.
 
 ## Arquivos
 - `modelagem.md`: descricao, escolha do SGBD, mapeamento e limites.
