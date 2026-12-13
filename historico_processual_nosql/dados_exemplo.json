@@ -1,0 +1,47 @@
+[
+  {
+    "_id": "APD4-DEMO-001",
+    "id_processo_relacional": 101,
+    "numero_processo": "APD4-FICTICIO-001",
+    "tipo": "trabalhista",
+    "assunto": "Exemplo academico de acompanhamento processual",
+    "status": "ativo",
+    "arquivado": false,
+    "data_abertura": "2026-11-20",
+    "movimentacoes": [
+      {
+        "id_evento_relacional": 201,
+        "data_hora": "2026-11-20T09:00:00Z",
+        "descricao": "Distribuicao simulada",
+        "tipo_evento": "distribuicao",
+        "origem": "manual"
+      },
+      {
+        "id_evento_relacional": 202,
+        "data_hora": "2026-11-21T10:30:00Z",
+        "descricao": "Despacho simulado",
+        "tipo_evento": "despacho",
+        "origem": "automatico"
+      }
+    ]
+  },
+  {
+    "_id": "APD4-DEMO-002",
+    "id_processo_relacional": 102,
+    "numero_processo": "APD4-FICTICIO-002",
+    "tipo": "civel",
+    "assunto": "Outro processo ficticio usado na modelagem",
+    "status": "ativo",
+    "arquivado": false,
+    "data_abertura": "2026-11-22",
+    "movimentacoes": [
+      {
+        "id_evento_relacional": 203,
+        "data_hora": "2026-11-22T12:00:00Z",
+        "descricao": "Cadastro inicial simulado",
+        "tipo_evento": "cadastro",
+        "origem": "manual"
+      }
+    ]
+  }
+]
