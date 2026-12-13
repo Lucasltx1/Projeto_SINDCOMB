@@ -14,8 +14,8 @@
 
 **Complementaridade:** a demonstracao segue a estrutura logica do dominio SINDCOMB, mas sua base e isolada da aplicacao; nenhuma migracao ou sincronizacao com PostgreSQL e realizada. A adocao em producao exige uma politica especifica de privacidade, controle de acesso e sincronizacao.
 
-**Execucao, dados e scripts:** consulte [apd4-nosql/README.md](../apd4-nosql/README.md) e [apd4-nosql/modelagem.md](../apd4-nosql/modelagem.md).
+**Execucao, dados e scripts:** consulte [historico_processual_nosql/README.md](../historico_processual_nosql/README.md) e [historico_processual_nosql/modelagem.md](../historico_processual_nosql/modelagem.md).
 
-**Verificacao e evidencias:** execute `docker compose -f apd4-nosql/docker-compose.yml up --build --abort-on-container-exit --exit-code-from demo` e o teste `docker compose -f apd4-nosql/docker-compose.yml run --build --rm --no-deps demo python -m unittest -v test_crud`. Os comandos estao documentados, **mas sua execucao real e as capturas de tela ainda estao pendentes de validacao pela equipe**. As capturas devem registrar a saida com CRUD e testes aprovados e ser adicionadas ao GitHub para a entrega.
+**Verificacao e evidencias:** execute `docker compose -f historico_processual_nosql/docker-compose.yml up --build --abort-on-container-exit --exit-code-from demo` e o teste `docker compose -f historico_processual_nosql/docker-compose.yml run --build --rm --no-deps demo python -m unittest -v test_crud`. Os comandos estao documentados, **mas sua execucao real e as capturas de tela ainda estao pendentes de validacao pela equipe**. As capturas devem registrar a saida com CRUD e testes aprovados e ser adicionadas ao GitHub para a entrega.
 
 **Artefatos versionados:** modelagem, arquivo de exemplo, script CRUD, testes, Dockerfile, Compose, requisitos e documentacao. A documentacao preserva a base PostgreSQL como fonte principal do SINDCOMB.
