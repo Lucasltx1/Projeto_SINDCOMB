@@ -2,7 +2,7 @@
 
 ## Escopo e pré-condições
 
-As histórias selecionadas são US-02 (permissões), US-03 (autenticação), US-05 (recuperação de senha) e US-08 (consulta de processos), descritas na Wiki em `Releases_MVP`. A suíte de interface usa Chromium e dados fictícios. Os cenários básicos simulam a API; a suíte integrada inicia backend, PostgreSQL e MailDev reais dentro de um projeto Docker isolado.
+As histórias selecionadas são US-02 (permissões), US-03 (autenticação), US-05 (recuperação de senha) e US-08 (consulta de processos), descritas na Wiki em `Releases_MVP`. A suíte usa Chromium e dados fictícios. São oito testes locais: cinco cenários de interface que simulam a API e três testes focados do cliente HTTP. A suíte integrada inicia backend, PostgreSQL e MailDev reais dentro de um projeto Docker isolado e acrescenta dois cenários.
 
 Pré-requisitos: Node.js compatível com o Next.js, Corepack e Yarn 4. A suíte integrada também requer Bash, Python 3, `curl`, Docker Compose com daemon ativo e as portas locais 3100 e 8000 disponíveis. Para os cenários de interface simulados, na pasta `frontend`:
 
@@ -34,11 +34,14 @@ Cada caso começa em contexto de navegador sem sessão prévia.
 | CT-05 / US-05 | Tentar redefinir senha sem token. | A interface informa que o token está ausente e não envia a redefinição. |
 | CT-06 / US-02, US-03, US-08 | Autenticar dois advogados no backend real. O primeiro tem acesso a um processo fictício; o segundo tenta abrir seu ID diretamente. | O primeiro lista o processo; o segundo recebe 404 da API e não vê os dados. O cookie de sessão é HttpOnly. |
 | CT-07 / US-05 | Solicitar redefinição para conta fictícia verificada, ler a mensagem real no MailDev, usar o token e entrar com a nova senha. | A API persiste a redefinição e a nova credencial autentica com sucesso. |
+| CT-08 / cliente HTTP | Ler uma resposta JSON válida. | O JSON é decodificado corretamente. |
+| CT-09 / cliente HTTP | Ler uma resposta com JSON inválido e status HTTP 200. | É lançado `ApiError` com mensagem clara e o texto bruto em `body.rawText`. |
+| CT-10 / cliente HTTP | Ler resposta sem corpo com status 204. | O resultado é `undefined`. |
 
 O CT-03 documenta apenas o comportamento da interface quando a API retorna `primeiro_acesso`; não afirma que este seja o fluxo de provisionamento em uso.
 
 ## Resultado e limitações
 
-`yarn test:e2e` executa os cinco casos com API simulada e relata os cenários integrados como ignorados. `./scripts/run-playwright-integration.sh` executa os sete cenários, incluindo backend, PostgreSQL, sessão, autorização e entrega de e-mail ao MailDev. Uma falha retorna código diferente de zero; no CI, traces e relatório HTML ficam disponíveis como artefatos. A suíte não substitui testes manuais, testes em outros navegadores ou validações com provedores judiciais reais.
+`yarn test:e2e` executa os oito testes locais e relata os dois cenários integrados como ignorados. `./scripts/run-playwright-integration.sh` executa os dez testes, incluindo backend, PostgreSQL, sessão, autorização e entrega de e-mail ao MailDev. Uma falha retorna código diferente de zero; no CI, traces e relatório HTML ficam disponíveis como artefatos. A suíte não substitui testes manuais, testes em outros navegadores ou validações com provedores judiciais reais.
 
-Em 14/12/2026, os sete casos passaram no [CI da main](https://github.com/Lucasltx1/Projeto_SINDCOMB/actions/runs/49309183816), na revisão `3a5f6a9`. Esse resultado não garante aprovação de revisões posteriores.
+Em 14/12/2026, os dez testes passaram no [CI mais recente da main](https://github.com/Lucasltx1/Projeto_SINDCOMB/actions/runs/49321764083), na revisão `68c3fd9`. Esse resultado não garante aprovação de revisões posteriores.

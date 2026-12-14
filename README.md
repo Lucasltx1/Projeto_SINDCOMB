@@ -152,7 +152,7 @@ docker compose --profile tests run --rm backend-tests
 
 ## Testes Playwright
 
-Os testes usam Chromium e dados fictícios. Para instalar as dependências e executar os cinco cenários de interface com API simulada:
+Os testes usam Chromium e dados fictícios. Para instalar as dependências e executar os cinco cenários de interface com API simulada e os três testes focados do cliente HTTP:
 
 ```bash
 corepack enable
@@ -162,7 +162,7 @@ yarn playwright install --with-deps chromium
 yarn test:e2e
 ```
 
-Os dois cenários integrados são ignorados nesse comando. Para executá-los junto com os demais, volte à raiz do repositório e use:
+`yarn test:e2e` executa oito testes locais (cinco cenários de interface e três testes do cliente HTTP); os dois cenários integrados são ignorados nesse comando. Para executar os dez testes, incluindo os cenários integrados, volte à raiz do repositório e use:
 
 ```bash
 cd ..
