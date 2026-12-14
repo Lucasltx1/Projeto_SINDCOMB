@@ -76,6 +76,7 @@ fi
 compose --profile mocksmtp up --build --detach --wait postgres redis backend maildev
 compose run --build --rm \
   --entrypoint python \
+  --env PYTHONPATH=/app \
   --env "DATABASE_URL=postgresql+psycopg://sindcomb:$(sed -n 's/^POSTGRES_PASSWORD=//p' "$environment_file")@postgres:5432/sindcomb" \
   backend-tests /tests/seed_playwright.py
 
