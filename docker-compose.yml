@@ -198,8 +198,8 @@ services:
     image: maildev/maildev:latest
     profiles: ["mocksmtp"]
     ports:
-      - "1080:1080" # Web UI
-      - "1025:1025" # SMTP
+      - "127.0.0.1:${SINDCOMB_E2E_MAILDEV_PORT:-1080}:1080" # Web UI
+      - "127.0.0.1:${SINDCOMB_E2E_SMTP_PORT:-1025}:1025" # SMTP
     networks:
       - web
       - data

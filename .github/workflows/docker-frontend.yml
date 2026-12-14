@@ -4,12 +4,28 @@ on:
   pull_request:
     paths:
       - 'frontend/**'
+      - 'backend/app/**'
+      - 'backend/tests/**'
+      - 'backend/Dockerfile'
+      - 'backend/pyproject.toml'
+      - 'backend/uv.lock'
+      - 'backend/migrations/**'
+      - 'backend/database/001_postgresql_schema.sql'
+      - 'scripts/run-playwright-integration.sh'
       - '.github/workflows/docker-frontend.yml'
       - 'docker-compose.yml'
   push:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'backend/app/**'
+      - 'backend/tests/**'
+      - 'backend/Dockerfile'
+      - 'backend/pyproject.toml'
+      - 'backend/uv.lock'
+      - 'backend/migrations/**'
+      - 'backend/database/001_postgresql_schema.sql'
+      - 'scripts/run-playwright-integration.sh'
       - '.github/workflows/docker-frontend.yml'
       - 'docker-compose.yml'
 
@@ -22,3 +38,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build --tag sindcomb-frontend:ci ./frontend
+  playwright:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: yarn playwright install --with-deps chromium
+      - run: ./scripts/run-playwright-integration.sh
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-results-${{ github.run_id }}
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: ignore

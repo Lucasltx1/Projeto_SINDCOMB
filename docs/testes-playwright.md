@@ -1,0 +1,42 @@
+# Testes de interface com Playwright
+
+## Escopo e pré-condições
+
+As histórias selecionadas são US-03 (autenticação) e US-05 (recuperação de senha), descritas na Wiki em `Releases_MVP`. A suíte de interface usa Chromium e dados fictícios. Os cenários básicos simulam a API; a suíte integrada inicia backend, PostgreSQL e MailDev reais dentro de um projeto Docker isolado.
+
+Pré-requisitos: Node.js compatível com o Next.js, Corepack, Yarn 4, Docker Compose e as portas locais 3100 e 8000 disponíveis. Para os cenários de interface simulados, na pasta `frontend`:
+
+```bash
+corepack enable
+yarn install --immutable
+yarn playwright install --with-deps chromium
+yarn test:e2e
+```
+
+Para executar também os fluxos com persistência e envio de e-mail reais em serviços locais descartáveis:
+
+```bash
+./scripts/run-playwright-integration.sh
+```
+
+O script gera credenciais temporárias, inicia PostgreSQL, Redis, backend e MailDev, cria dados fictícios e, ao terminar, remove os containers e volumes desse projeto. O Next.js é iniciado pelo Playwright em `127.0.0.1:3100`. Traces e relatórios são gravados em `frontend/test-results/` e `frontend/playwright-report/`; o CI publica esses diretórios como artefato. Não use dados reais nos testes ou traces.
+
+## Casos e procedimentos
+
+Cada caso começa em contexto de navegador sem sessão prévia.
+
+| ID / história | Procedimento e dados | Resultado esperado |
+| --- | --- | --- |
+| CT-01 / US-03 | Login de advogado com API simulada. | A interface confirma o acesso e apresenta as opções compatíveis com o perfil. |
+| CT-02 / US-03 | Enviar credenciais inválidas à API simulada. | Erro de autenticação aparece e o formulário continua disponível. |
+| CT-03 / US-03 | Simular primeiro acesso e enviar senhas diferentes. | A divergência é informada sem chamada para alteração de senha. |
+| CT-04 / US-05 | Solicitar recuperação com API simulada. | A interface exibe a resposta genérica. |
+| CT-05 / US-05 | Tentar redefinir senha sem token. | A interface informa que o token está ausente e não envia a redefinição. |
+| CT-06 / US-03, US-07 | Autenticar dois advogados no backend real. O primeiro tem acesso a um processo fictício; o segundo tenta abrir seu ID diretamente. | O primeiro lista o processo; o segundo recebe 404 da API e não vê os dados. O cookie de sessão é HttpOnly. |
+| CT-07 / US-05 | Solicitar redefinição para conta fictícia verificada, ler a mensagem real no MailDev, usar o token e entrar com a nova senha. | A API persiste a redefinição e a nova credencial autentica com sucesso. |
+
+O CT-03 documenta apenas o comportamento da interface quando a API retorna `primeiro_acesso`; não afirma que este seja o fluxo de provisionamento em uso.
+
+## Resultado e limitações
+
+`yarn test:e2e` executa os cinco casos com API simulada e relata os cenários integrados como ignorados. `./scripts/run-playwright-integration.sh` executa os sete cenários, incluindo backend, PostgreSQL, sessão, autorização e entrega de e-mail ao MailDev. Uma falha retorna código diferente de zero; no CI, traces e relatório HTML ficam disponíveis como artefatos. A suíte não substitui testes manuais, testes em outros navegadores ou validações com provedores judiciais reais.

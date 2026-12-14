@@ -150,6 +150,21 @@ O Compose define um serviço de testes com perfil `tests`. Para executá-lo:
 docker compose --profile tests run --rm backend-tests
 ```
 
+## Testes de interface
+
+Os casos Playwright e seus procedimentos estão em [docs/testes-playwright.md](docs/testes-playwright.md). Para executar os cenários integrados, com API, PostgreSQL e MailDev isolados em Docker:
+
+```bash
+corepack enable
+cd frontend
+yarn install --immutable
+yarn playwright install --with-deps chromium
+cd ..
+./scripts/run-playwright-integration.sh
+```
+
+O script cria e remove um projeto Docker exclusivo para a execução; requer Docker Compose e as portas locais 3100 e 8000 disponíveis.
+
 ## Desenvolvimento local
 
 ### Backend
