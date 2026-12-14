@@ -139,6 +139,32 @@ export class ApiError extends Error {
   }
 }
 
+export async function readResponsePayload(response: Response): Promise<unknown> {
+  if (response.status === 204) {
+    return undefined;
+  }
+
+  const text = await response.text();
+  if (!text) {
+    return undefined;
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    return text;
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ApiError(
+      response.status,
+      "Resposta JSON inválida da API",
+      { rawText: text },
+    );
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers ?? {});
   const method = (init.method ?? "GET").toUpperCase();
@@ -152,8 +178,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers,
   });
 
-  const contentType = response.headers.get("content-type") ?? "";
-  const payload = contentType.includes("application/json") ? await response.json().catch(() => undefined) : undefined;
+  const payload = await readResponsePayload(response);
 
   if (!response.ok) {
     const detail = payload && typeof payload === "object" && "detail" in payload ? String((payload as { detail?: unknown }).detail ?? "Erro da API") : "Erro da API";
