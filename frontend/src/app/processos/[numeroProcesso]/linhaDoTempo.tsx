@@ -5,19 +5,24 @@ import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 function rotuloFonte(fonte?: Movimentacao["fonte_dados"]): string {
-    if (fonte === "datajud") return "DataJud / CNJ";
-    if (fonte === "djen") return "DJEN / CNJ";
-    if (fonte === "manual") return "Registro manual";
-    return "Fonte não informada";
+    switch (fonte) {
+        case "datajud": return "DataJud / CNJ";
+        case "djen": return "DJEN / CNJ";
+        case "manual": return "Registro manual";
+        default: return "Fonte não informada";
+    }
 }
 
 function iconeCategoria(categoria: Movimentacao["categoria"]) {
-    if (categoria === "intimacao") return <Bell />;
-    if (categoria === "despacho" || categoria === "peticao") return <FileText />;
-    if (categoria === "sentenca") return <Gavel />;
-    if (categoria === "prazo") return <Hourglass />;
-    if (categoria === "andamento") return <Send />;
-    return <Activity />;
+    switch (categoria) {
+        case "intimacao": return <Bell />;
+        case "despacho": return <FileText />;
+        case "peticao": return <FileText />;
+        case "sentenca": return <Gavel />;
+        case "prazo": return <Hourglass />;
+        case "andamento": return <Send />;
+        default: return <Activity />;
+    }
 }
 
 function formatarData(valor?: string | null): string {
