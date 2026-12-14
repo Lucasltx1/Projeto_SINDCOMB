@@ -150,20 +150,28 @@ O Compose define um serviço de testes com perfil `tests`. Para executá-lo:
 docker compose --profile tests run --rm backend-tests
 ```
 
-## Testes de interface
+## Testes Playwright
 
-Os casos Playwright e seus procedimentos estão em [docs/testes-playwright.md](docs/testes-playwright.md). Para executar os cenários integrados, com API, PostgreSQL e MailDev isolados em Docker:
+Os testes usam Chromium e dados fictícios. Para instalar as dependências e executar os cinco cenários de interface com API simulada:
 
 ```bash
 corepack enable
 cd frontend
 yarn install --immutable
 yarn playwright install --with-deps chromium
+yarn test:e2e
+```
+
+Os dois cenários integrados são ignorados nesse comando. Para executá-los junto com os demais, volte à raiz do repositório e use:
+
+```bash
 cd ..
 ./scripts/run-playwright-integration.sh
 ```
 
-O script cria e remove um projeto Docker exclusivo para a execução; requer Docker Compose e as portas locais 3100 e 8000 disponíveis.
+O script requer Bash, Python 3, `curl`, Docker Compose com daemon ativo e as portas locais 3100 e 8000 disponíveis. Ele cria um projeto Docker exclusivo com API, PostgreSQL, Redis e MailDev 2.2.1, e remove seus containers e volumes ao terminar.
+
+Para abrir a interface interativa do Playwright em um ambiente gráfico, execute `yarn playwright test --ui` na pasta `frontend`; sem os serviços integrados, os dois cenários que dependem deles são ignorados. O CI executa a suíte completa e publica relatórios e traces como artefatos. Consulte os [casos, procedimentos e limitações](docs/testes-playwright.md) e a [Wiki de testes](https://github.com/Lucasltx1/Projeto_SINDCOMB/wiki/TESTES-E-VALIDA%C3%87%C3%83O-DO-SISTEMA-SINDCOMB).
 
 ## Desenvolvimento local
 
@@ -242,6 +250,8 @@ Se já existir um volume de banco, os scripts de inicialização do PostgreSQL n
 - [`docs/monitoramento-processos.md`](docs/monitoramento-processos.md) — documentação de monitoramento de processos.
 - [`docs/seguranca-backend.md`](docs/seguranca-backend.md) — configuração e recomendações de segurança do backend.
 - [`docs/auditoria-recuperacao-senha.md`](docs/auditoria-recuperacao-senha.md) — auditoria e recuperação de senha.
+- [`docs/testes-playwright.md`](docs/testes-playwright.md) — casos, execução e limitações dos testes de interface.
+- [Dívidas técnicas na Wiki](https://github.com/Lucasltx1/Projeto_SINDCOMB/wiki/D%C3%ADvidas-t%C3%A9cnicas) — acompanhamento das dívidas e ações.
 - [`backend/database/README.md`](backend/database/README.md) — esquema e procedimentos do banco de dados.
 - [`docs/banco-nosql.md`](docs/banco-nosql.md) — APD4 NoSQL com MongoDB, CRUD e demonstracao isolada.
 
