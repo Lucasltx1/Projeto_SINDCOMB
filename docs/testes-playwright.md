@@ -19,7 +19,7 @@ Para executar também os fluxos com persistência e envio de e-mail reais em ser
 ./scripts/run-playwright-integration.sh
 ```
 
-O script gera credenciais temporárias, inicia PostgreSQL, Redis, backend e MailDev, cria dados fictícios e, ao terminar, remove os containers e volumes desse projeto. O Next.js é iniciado pelo Playwright em `127.0.0.1:3100`. Traces e relatórios são gravados em `frontend/test-results/` e `frontend/playwright-report/`; o CI publica esses diretórios como artefato. Não use dados reais nos testes ou traces.
+O script gera credenciais temporárias, inicia PostgreSQL, Redis, backend e MailDev 2.2.1, cria dados fictícios e, ao terminar, remove os containers e volumes desse projeto. A versão do MailDev é fixada porque os testes usam a API `/email` da versão 2. O Next.js é iniciado pelo Playwright em `127.0.0.1:3100`. Traces e relatórios são gravados em `frontend/test-results/` e `frontend/playwright-report/`; o CI publica esses diretórios como artefato. Não use dados reais nos testes ou traces.
 
 ## Casos e procedimentos
 
