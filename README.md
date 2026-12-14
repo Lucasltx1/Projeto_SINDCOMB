@@ -150,6 +150,10 @@ O Compose define um serviço de testes com perfil `tests`. Para executá-lo:
 docker compose --profile tests run --rm backend-tests
 ```
 
+## Testes de interface
+
+Os casos Playwright de autenticação e recuperação, seus procedimentos e limitações estão em [docs/testes-playwright.md](docs/testes-playwright.md). A suíte usa respostas simuladas da API e não substitui testes integrados.
+
 ## Desenvolvimento local
 
 ### Backend
