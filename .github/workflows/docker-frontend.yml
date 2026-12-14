@@ -4,12 +4,28 @@ on:
   pull_request:
     paths:
       - 'frontend/**'
+      - 'backend/app/**'
+      - 'backend/tests/**'
+      - 'backend/Dockerfile'
+      - 'backend/pyproject.toml'
+      - 'backend/uv.lock'
+      - 'backend/migrations/**'
+      - 'backend/database/001_postgresql_schema.sql'
+      - 'scripts/run-playwright-integration.sh'
       - '.github/workflows/docker-frontend.yml'
       - 'docker-compose.yml'
   push:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'backend/app/**'
+      - 'backend/tests/**'
+      - 'backend/Dockerfile'
+      - 'backend/pyproject.toml'
+      - 'backend/uv.lock'
+      - 'backend/migrations/**'
+      - 'backend/database/001_postgresql_schema.sql'
+      - 'scripts/run-playwright-integration.sh'
       - '.github/workflows/docker-frontend.yml'
       - 'docker-compose.yml'
 
@@ -35,10 +51,13 @@ jobs:
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn playwright install --with-deps chromium
-      - run: yarn test:e2e
+      - run: ./scripts/run-playwright-integration.sh
+        working-directory: .
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
-          name: playwright-results
-          path: frontend/test-results/
+          name: playwright-results-${{ github.run_id }}
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
           if-no-files-found: ignore
