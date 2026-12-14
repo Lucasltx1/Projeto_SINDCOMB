@@ -21,7 +21,7 @@ test.describe("integração real com API, PostgreSQL e e-mail de teste", () => {
     }
 
     await entrar("e2e-advogado-a");
-    const cookie = (await page.context().cookies(API_URL)).find(
+    const cookie = (await page.context().cookies(`${API_URL}/api/v1/`)).find(
       (item) => item.name === "sindcomb_access_token",
     );
     expect(cookie?.httpOnly).toBe(true);
@@ -55,7 +55,7 @@ test.describe("integração real com API, PostgreSQL e e-mail de teste", () => {
     await page.goto(`/processos/${processo.id}`);
     const respostaNegada = await detalheNegado;
     expect(respostaNegada.status()).toBe(404);
-    await expect(page.getByRole("alert")).toContainText("Processo não encontrado.");
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("Processo não encontrado.");
   });
 
   test("recupera senha com a mensagem recebida no MailDev e valida a credencial", async ({
@@ -71,7 +71,9 @@ test.describe("integração real com API, PostgreSQL e e-mail de teste", () => {
     await page.getByRole("link", { name: "Esqueci minha senha" }).click();
     await page.getByLabel("E-mail", { exact: true }).fill("e2e-recuperacao@example.test");
     await page.getByRole("button", { name: "Enviar instruções" }).click();
-    await expect(page.getByRole("status")).toContainText("Se a conta estiver ativa");
+    await expect(page.getByRole("status")).toHaveText(
+      "Se houver uma conta elegível para este e-mail, enviaremos instruções para redefinir a senha.",
+    );
 
     await expect
       .poll(
