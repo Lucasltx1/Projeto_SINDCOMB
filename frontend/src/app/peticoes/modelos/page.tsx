@@ -153,7 +153,13 @@ export default function ModelosPage() {
 
         {erroExibido && <p role="alert" className="text-destructive">{erroExibido}</p>}
         {mensagem && <p role="status">{mensagem}</p>}
-        {carregando && <p role="status">Carregando…</p>}
+        {carregando && (
+          <div role="status" aria-label="Carregando modelos de petição" className="grid gap-3">
+            <Skeleton className="h-8 w-1/2" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        )}
 
         {advogado && (
           <form onSubmit={(evento) => void salvar(evento)} className="grid gap-3 rounded-lg border p-4">

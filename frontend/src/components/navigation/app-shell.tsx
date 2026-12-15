@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const ROTAS_PUBLICAS = ["/login", "/recuperar_senha", "/redefinir-senha", "/verificar-email"];
 
@@ -201,7 +202,9 @@ export function AppShell({ children }: Readonly<{ children: ReactNode }>) {
               </Button>
             </>
           ) : carregandoPerfil ? (
-            <p role="status" className="text-xs text-slate-400">Verificando sessão…</p>
+            <div role="status" aria-label="Verificando sessão">
+              <Skeleton className="h-4 w-28 bg-white/20" />
+            </div>
           ) : (
             <div>
               <p className="text-sm font-semibold text-white">Área de acesso</p>

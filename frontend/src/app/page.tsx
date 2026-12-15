@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 
 const recursos = [
@@ -82,7 +83,9 @@ export default function HomePage() {
               {erro && <p role="alert" className="mt-4 text-sm text-orange-200">{erro}</p>}
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 {verificando ? (
-                  <p role="status" className="text-sm text-slate-300">Verificando sessão…</p>
+                  <div role="status" aria-label="Verificando sessão">
+                    <Skeleton className="h-12 w-48 rounded-xl" />
+                  </div>
                 ) : perfil ? (
                   <Button
                     asChild

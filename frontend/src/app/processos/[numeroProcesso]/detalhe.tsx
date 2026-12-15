@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { Movimentacao } from "../../../../types/processo";
 import { getApiBaseUrl } from "@/lib/api-url";
 import LinhaDoTempo from "./linhaDoTempo";
@@ -75,7 +76,12 @@ export default function ProcessoDetalhe({processoId}: {processoId: string}) {
           </div>
         </header>
 
-        {carregando && <p role="status" className="text-sm text-muted-foreground">Carregando processo…</p>}
+        {carregando && (
+          <div role="status" aria-label="Carregando processo" className="space-y-4">
+            <Skeleton className="h-36 w-full" />
+            <Skeleton className="h-56 w-full" />
+          </div>
+        )}
         {erro && (
           <p role="alert" className="text-sm text-destructive">
             {erro} <Link className="underline" href="/login">Verifique sua sessão</Link>

@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { Documento, Peticao, StatusProcesso } from "@/lib/api";
 
@@ -118,7 +119,7 @@ export default function GestaoProcessoPage({params}:{params:Promise<{numeroProce
 
   return <main className="min-h-screen px-6 py-10 sm:px-10"><section className="mx-auto max-w-6xl space-y-8">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold">Gestão do processo</h1><p className="text-sm text-muted-foreground">{processo?.dados.numero??processoId}</p></div><div className="flex gap-2"><Button asChild variant="outline"><Link href={`/processos/${encodeURIComponent(processoId)}`}>Detalhes</Link></Button><Button asChild variant="outline"><Link href="/processos">Processos</Link></Button></div></header>
-    {carregando&&<p role="status">Carregando dados…</p>}{erroExibido&&<p role="alert" className="text-sm text-destructive">{erroExibido}</p>}{mensagem&&<p role="status" className="text-sm">{mensagem}</p>}
+    {carregando&&<div role="status" aria-label="Carregando dados do processo" className="grid gap-4"><Skeleton className="h-32 w-full" /><Skeleton className="h-48 w-full" /><Skeleton className="h-48 w-full" /></div>}{erroExibido&&<p role="alert" className="text-sm text-destructive">{erroExibido}</p>}{mensagem&&<p role="status" className="text-sm">{mensagem}</p>}
     {processo&&<>
       <section className="grid gap-4 rounded-lg border p-4 md:grid-cols-2">
         <div>
