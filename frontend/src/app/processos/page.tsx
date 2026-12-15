@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { getApiBaseUrl } from "@/lib/api-url";
 import type { Processo } from "@/lib/api";
@@ -270,7 +271,12 @@ export default function ProcessosPage() {
               {erroExibido}{!sessaoAtiva && <> <Link className="underline" href="/login">Ir para o login</Link></>}
           </p>
         )}
-        {carregando && <p className="mt-6 text-sm text-muted-foreground">Carregando processos…</p>}
+        {carregando && (
+          <div role="status" aria-label="Carregando processos" className="mt-6 grid gap-4 md:grid-cols-2">
+            <Skeleton className="h-36 w-full" />
+            <Skeleton className="h-36 w-full" />
+          </div>
+        )}
 
         {!carregando && !erroExibido && processos.length === 0 && (
           <p className="mt-8 text-sm text-muted-foreground">

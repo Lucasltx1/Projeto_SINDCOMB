@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 
 function VerificarEmailResultado() {
@@ -35,7 +36,9 @@ function VerificarEmailResultado() {
           {!token ? (
             <p role="alert" className="text-destructive">O link não contém um token de verificação.</p>
           ) : !mensagem && !erro ? (
-            <p role="status">Verificando…</p>
+            <div role="status" aria-label="Verificando e-mail">
+              <Skeleton className="h-5 w-3/4" />
+            </div>
           ) : null}
           {mensagem && <p role="status">{mensagem}</p>}
           {erro && <p role="alert" className="text-destructive">{erro}</p>}
@@ -48,7 +51,14 @@ function VerificarEmailResultado() {
 
 export default function VerificarEmailPage() {
   return (
-    <Suspense fallback={<p role="status" className="p-6 text-center">Verificando…</p>}>
+    <Suspense
+      fallback={
+        <div role="status" aria-label="Verificando e-mail" className="mx-auto max-w-md space-y-3 p-6">
+          <Skeleton className="h-8 w-1/2" />
+          <Skeleton className="h-5 w-full" />
+        </div>
+      }
+    >
       <VerificarEmailResultado />
     </Suspense>
   );

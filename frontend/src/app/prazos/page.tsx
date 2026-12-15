@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { Prazo as PrazoApi, StatusPrazo } from "@/lib/api";
 import PrazosCalendario from "./prazosCalendario";
@@ -140,7 +141,11 @@ export default function PrazosPage() {
               </p>
             )}
             {carregando ? (
-              <p role="status">Carregando prazos…</p>
+              <div role="status" aria-label="Carregando prazos" className="grid gap-3">
+                <Skeleton className="h-24 w-full" />
+                <Skeleton className="h-24 w-full" />
+                <Skeleton className="h-24 w-full" />
+              </div>
             ) : prazos.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhum prazo encontrado.</p>
             ) : (

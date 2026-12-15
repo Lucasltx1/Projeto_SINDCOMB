@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
@@ -79,7 +80,15 @@ function RecuperarSenhaFormulario() {
 
 export default function RecuperarSenhaPage() {
   return (
-    <Suspense fallback={<p role="status" className="p-6 text-center">Carregando…</p>}>
+    <Suspense
+      fallback={
+        <div role="status" aria-label="Carregando" className="mx-auto grid max-w-md gap-3 p-6">
+          <Skeleton className="h-8 w-1/2" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      }
+    >
       <RecuperarSenhaFormulario />
     </Suspense>
   );
