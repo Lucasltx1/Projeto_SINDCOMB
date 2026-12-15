@@ -241,7 +241,7 @@ class TestFluxosProcessuaisIssue26(unittest.TestCase):
         self.assertEqual(contexto.exception.status_code, 404)
 
     def test_triagem_rejeita_numero_sem_tribunal_suportado(self):
-        candidato = self._candidato("0000001-00.2026.1.00.0001")
+        candidato = self._candidato("0000001-00.2026.1.99.0001")
         with self.assertRaises(HTTPException) as contexto:
             processos_router.cadastrar_para_triagem(
                 candidato, self.usuarios[1], self.sessao
