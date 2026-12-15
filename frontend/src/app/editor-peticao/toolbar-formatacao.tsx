@@ -47,6 +47,7 @@ type ToolbarFormatacaoProps = {
   editor: Editor;
   onSave: () => void;
   saving: boolean;
+  showSaveButton?: boolean;
 };
 
 type ToolbarButtonProps = {
@@ -85,6 +86,7 @@ export default function ToolbarFormatacao({
   editor,
   onSave,
   saving,
+  showSaveButton = true,
 }: ToolbarFormatacaoProps) {
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -236,9 +238,11 @@ export default function ToolbarFormatacao({
           {state.link ? <Unlink /> : <Link />}
         </ToolbarButton>
       </div>
-        <Button type="button" className="ml-auto" disabled={saving} onClick={onSave}>
-          {saving ? "Salvando..." : "Salvar"}
-        </Button>
+        {showSaveButton && (
+          <Button type="button" className="ml-auto" disabled={saving} onClick={onSave}>
+            {saving ? "Salvando..." : "Salvar"}
+          </Button>
+        )}
       </div>
       <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
         <DialogContent>

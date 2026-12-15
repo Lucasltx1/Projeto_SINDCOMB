@@ -192,6 +192,7 @@ export default function ModelosPage() {
                   editor={editor}
                   saving={salvando}
                   onSave={() => void salvar()}
+                  showSaveButton={false}
                 />
                 <EditorContent editor={editor} />
               </div>
