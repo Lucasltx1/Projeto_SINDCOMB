@@ -48,6 +48,21 @@ def _candidato(movimentacoes=None):
 
 
 class TestConsultaDeFontesRegressoes(unittest.IsolatedAsyncioTestCase):
+    async def test_stf_nao_consulta_endpoint_inexistente_do_datajud(self):
+        numero_stf = "0165738-43.2026.1.00.0000"
+        with (
+            patch.object(consulta, "buscar_datajud", new=AsyncMock()) as datajud,
+            patch.object(
+                consulta, "consultar_djen", new=AsyncMock(return_value=_djen())
+            ) as djen,
+        ):
+            resultado = await consulta.consultar_por_numero(numero_stf, "stf")
+
+        datajud.assert_not_awaited()
+        djen.assert_awaited_once_with(numero_stf, "stf")
+        self.assertEqual(resultado.fontes_consultadas, ("djen",))
+        self.assertFalse(resultado.cobertura_consulta["datajud_disponivel"])
+
     async def test_429_e_djen_sem_publicacao_preservam_erro_original(self):
         erro = _erro_http(429)
         with (

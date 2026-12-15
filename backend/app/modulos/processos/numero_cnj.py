@@ -63,11 +63,13 @@ _CODIGO_ESTADO = {
 
 
 def alias_datajud_por_numero(valor: str) -> str:
-    """Infere o endpoint DataJud a partir dos campos J/TR do número CNJ."""
+    """Infere o alias do tribunal a partir dos campos J/TR do número CNJ."""
     numero = numero_cnj_sem_formatacao(valor)
     segmento = numero[13]
     tribunal = numero[14:16]
 
+    if segmento == "1" and tribunal == "00":
+        return "stf"
     if segmento == "3" and tribunal == "00":
         return "stj"
     if segmento == "4" and tribunal in {"01", "02", "03", "04", "05", "06"}:

@@ -16,6 +16,7 @@ from .numero_cnj import numero_cnj_sem_formatacao
 from .schemas import MovimentacaoPublica, ProcessoCandidato
 
 FonteProcessual = Literal["datajud", "djen"]
+_ALIASES_SEM_ENDPOINT_DATAJUD = frozenset({"stf"})
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,9 @@ class ConsultaProcessual:
 
 async def consultar_por_numero(numero: str, tribunal_alias: str) -> ConsultaProcessual:
     """Consulta DataJud e complementa os movimentos com publicações do DJEN.
+
+    O STF não possui endpoint na API Pública do DataJud e é consultado somente
+    no DJEN.
 
     Quando o DataJud retorna HTTP 429 ou falha na comunicação após esgotar
     suas tentativas, consulta o DJEN como fonte alternativa.
@@ -46,25 +50,33 @@ async def consultar_por_numero(numero: str, tribunal_alias: str) -> ConsultaProc
 
     falha_datajud: httpx.HTTPError | None = None
     falhas_fontes: tuple[str, ...] = ()
+    datajud_coberto = tribunal_alias.strip().lower() not in _ALIASES_SEM_ENDPOINT_DATAJUD
 
-    try:
-        datajud_itens = await buscar_datajud(numero, tribunal_alias)
-    except httpx.HTTPStatusError as erro:
-        if erro.response.status_code != 429:
-            raise
+    if datajud_coberto:
+        try:
+            datajud_itens = await buscar_datajud(numero, tribunal_alias)
+        except httpx.HTTPStatusError as erro:
+            if erro.response.status_code != 429:
+                raise
 
-        falha_datajud = erro
-        falhas_fontes = ("datajud:HTTP429",)
+            falha_datajud = erro
+            falhas_fontes = ("datajud:HTTP429",)
+            datajud_itens = []
+        except httpx.TransportError as erro:
+            falha_datajud = erro
+            falhas_fontes = (f"datajud:{type(erro).__name__}",)
+            datajud_itens = []
+    else:
         datajud_itens = []
-    except httpx.TransportError as erro:
-        falha_datajud = erro
-        falhas_fontes = (f"datajud:{type(erro).__name__}",)
-        datajud_itens = []
+
+    fontes_consultadas: tuple[FonteProcessual, ...] = (
+        (("datajud",) if datajud_coberto else ()) + ("djen",)
+    )
 
     cobertura_datajud: dict[str, int | bool] = {
         "resultados_datajud_consultados": len(datajud_itens),
         "limite_datajud_resultados_atingido": len(datajud_itens) >= 10,
-        "datajud_disponivel": falha_datajud is None,
+        "datajud_disponivel": datajud_coberto and falha_datajud is None,
     }
 
     numero_alvo = numero_cnj_sem_formatacao(numero)
@@ -114,7 +126,7 @@ async def consultar_por_numero(numero: str, tribunal_alias: str) -> ConsultaProc
         return ConsultaProcessual(
             processo=processo,
             fonte="datajud",
-            fontes_consultadas=("datajud", "djen"),
+            fontes_consultadas=fontes_consultadas,
             consultado_em=agora,
             falhas_fontes=(
                 *falhas_fontes,
@@ -142,7 +154,7 @@ async def consultar_por_numero(numero: str, tribunal_alias: str) -> ConsultaProc
         return ConsultaProcessual(
             processo=None,
             fonte=None,
-            fontes_consultadas=("datajud", "djen"),
+            fontes_consultadas=fontes_consultadas,
             consultado_em=agora,
             cobertura_consulta={
                 **cobertura_datajud,
@@ -245,7 +257,7 @@ async def consultar_por_numero(numero: str, tribunal_alias: str) -> ConsultaProc
     return ConsultaProcessual(
         processo=processo,
         fonte=fonte,
-        fontes_consultadas=("datajud", "djen"),
+        fontes_consultadas=fontes_consultadas,
         consultado_em=agora,
         falhas_fontes=falhas_fontes,
         cobertura_consulta=processo.cobertura_consulta,
