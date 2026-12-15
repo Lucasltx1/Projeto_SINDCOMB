@@ -31,8 +31,8 @@ class ConsultaProcessual:
 async def consultar_por_numero(numero: str, tribunal_alias: str) -> ConsultaProcessual:
     """Consulta DataJud e complementa os movimentos com publicações do DJEN.
 
-    Quando o DataJud retorna HTTP 429 após esgotar suas tentativas,
-    consulta o DJEN como fonte alternativa.
+    Quando o DataJud retorna HTTP 429 ou falha na comunicação após esgotar
+    suas tentativas, consulta o DJEN como fonte alternativa.
 
     A falha do DataJud é registrada e não é confundida com ausência
     de processo. Se o DJEN não encontrar dados ou também falhar,
@@ -44,7 +44,7 @@ async def consultar_por_numero(numero: str, tribunal_alias: str) -> ConsultaProc
     O DJEN fornece publicações/comunicações, não o inteiro teor dos autos.
     """
 
-    falha_datajud: httpx.HTTPStatusError | None = None
+    falha_datajud: httpx.HTTPError | None = None
     falhas_fontes: tuple[str, ...] = ()
 
     try:
@@ -55,6 +55,10 @@ async def consultar_por_numero(numero: str, tribunal_alias: str) -> ConsultaProc
 
         falha_datajud = erro
         falhas_fontes = ("datajud:HTTP429",)
+        datajud_itens = []
+    except httpx.TransportError as erro:
+        falha_datajud = erro
+        falhas_fontes = (f"datajud:{type(erro).__name__}",)
         datajud_itens = []
 
     cobertura_datajud: dict[str, int | bool] = {

@@ -111,6 +111,26 @@ class TestConsultaDeFontesRegressoes(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(resultado.cobertura_consulta["datajud_disponivel"])
         self.assertEqual(resultado.cobertura_consulta["publicacoes_djen_consultadas"], 1)
 
+    async def test_timeout_datajud_e_djen_com_publicacao_usa_fallback(self):
+        erro = httpx.ReadTimeout("DataJud demorou para responder")
+        candidato = _candidato()
+        with (
+            patch.object(consulta, "buscar_datajud", new=AsyncMock(side_effect=erro)),
+            patch.object(
+                consulta,
+                "consultar_djen",
+                new=AsyncMock(return_value=_djen(candidato, 1)),
+            ) as djen,
+        ):
+            resultado = await consulta.consultar_por_numero(NUMERO, "trt1")
+
+        djen.assert_awaited_once_with(NUMERO, "trt1")
+        self.assertIsNotNone(resultado.processo)
+        self.assertEqual(resultado.fonte, "djen")
+        self.assertEqual(resultado.processo.origem_dados, "djen")
+        self.assertIn("datajud:ReadTimeout", resultado.falhas_fontes)
+        self.assertFalse(resultado.cobertura_consulta["datajud_disponivel"])
+
     async def test_resultado_de_outro_processo_datajud_nao_e_atribuido_ao_alvo(self):
         resposta_outro_processo = {
             "numeroProcesso": "00000000000000000000",
