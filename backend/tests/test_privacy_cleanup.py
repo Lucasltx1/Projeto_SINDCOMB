@@ -208,6 +208,49 @@ class TestLimpezaDeReferencias(unittest.TestCase):
             "revisar",
         )
 
+    def test_anonimizacao_preserva_anexo_fisico_e_metadados_essenciais(self):
+        # Issue #57: desassociar pessoa não implica remover documento processual.
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as storage:
+            caminho = Path(storage) / "processos" / "10" / "file.pdf"
+            caminho.parent.mkdir(parents=True)
+            conteudo = b"%PDF-1.4\\nDocumento ficticio para teste.\\n"
+            caminho.write_bytes(conteudo)
+            hash_original = sha256(caminho.read_bytes()).hexdigest()
+
+            with patch.dict(os.environ, {"SINDCOMB_STORAGE_DIR": storage}):
+                limpar_referencias_pessoa(
+                    self.sessao,
+                    ["Maria Silva", "maria@example.com"],
+                    id_usuario=1,
+                    id_associado=2,
+                )
+                documento = self.sessao.get(DocumentoDB, 30)
+                self.assertIsNotNone(documento)
+                self.assertEqual(documento.id_processo, 10)
+                self.assertIsNone(documento.id_usuario)
+                self.assertEqual(documento.local_armazenamento, "processos/10/file.pdf")
+                self.assertTrue(caminho.is_file())
+                self.assertEqual(sha256(caminho.read_bytes()).hexdigest(), hash_original)
+
+    def test_anonimizacao_de_associado_nao_remove_anexo(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as storage:
+            caminho = Path(storage) / "processos" / "10" / "file.pdf"
+            caminho.parent.mkdir(parents=True)
+            caminho.write_bytes(b"%PDF-1.4\\nAnexo ficticio.\\n")
+            with patch.dict(os.environ, {"SINDCOMB_STORAGE_DIR": storage}):
+                limpar_referencias_pessoa(
+                    self.sessao, ["Maria Silva", "maria@example.com"], id_associado=2
+                )
+                self.assertTrue(caminho.is_file())
+                self.assertIsNotNone(self.sessao.get(DocumentoDB, 30))
+
     def test_migracao_cifra_pendencias_legadas_e_apaga_corpos_encerrados(self):
         pendente = EmailOutboxDB(
             destinatario="colega@example.com",
