@@ -55,6 +55,9 @@ jobs:
           docker compose --env-file "$RUNNER_TEMP/sindcomb.env" run --rm migracoes
           docker compose --env-file "$RUNNER_TEMP/sindcomb.env" run --rm migracoes
           docker compose --env-file "$RUNNER_TEMP/sindcomb.env" --profile tests run --rm backend-tests
+      - name: Validar backup e restauração do PostgreSQL descartável
+        run: |
+          bash scripts/test-backup-restore.sh "$RUNNER_TEMP/sindcomb.env"
       - name: Encerrar ambiente efêmero
         if: always()
         run: |
