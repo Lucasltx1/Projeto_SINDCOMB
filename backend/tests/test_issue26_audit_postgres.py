@@ -50,6 +50,7 @@ class TestAuditoriaArquivamentoPostgreSQL(unittest.TestCase):
         self.addCleanup(self._reverter)
 
         sufixo = uuid4().hex[:12]
+        numero_cnj = f"{int(sufixo[:8], 16) % 10_000_000:07d}-00.2026.8.19.0001"
         usuario = UsuarioDB(
             nome="Advogado de teste integrado",
             username=f"issue26.{sufixo}",
@@ -63,11 +64,11 @@ class TestAuditoriaArquivamentoPostgreSQL(unittest.TestCase):
         self.sessao.flush()
         self.sessao.add(JuridicoDB(id_usuario=usuario.id_usuario, oab=f"T-{sufixo}"))
         self.processo = ProcessoDB(
-            numero_processo=f"TESTE-ISSUE26-{sufixo}",
+            numero_processo=numero_cnj,
             tribunal="Tribunal de teste",
             status="encerrado",
             dados_json={
-                "numero": f"TESTE-ISSUE26-{sufixo}",
+                "numero": numero_cnj,
                 "tribunal": "Tribunal de teste",
                 "partes": [],
                 "advogados": [],
