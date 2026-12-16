@@ -21,7 +21,15 @@ Na raiz do backend, com dependências instaladas:
 python -m unittest discover -s tests -p "test_privacy_cleanup.py" -v
 ```
 
-O repositório utiliza `unittest` nesta suíte. **Resultados de execução/CI devem ser anexados após rodar a suíte.** A criação deste documento e do código de testes não comprova que tenham passado.
+O repositório utiliza `unittest` nesta suíte.
+
+## Resultado da execução no GitHub Actions — 16/12/2026
+
+- **CI backend**: `success`, execução [49864455324](https://github.com/Lucasltx1/Projeto_SINDCOMB/actions/runs/49864455324), job `verify`.
+- **Suíte backend**: `Ran 108 tests in 20.458s` — `OK` (108 aprovados, sem falhas reportadas).
+- **Casos específicos da issue #57**: `test_anonimizacao_de_associado_nao_remove_anexo` e `test_anonimizacao_preserva_anexo_fisico_e_metadados_essenciais` retornaram `ok`.
+- **CI frontend**: `success`, execução [49864455426](https://github.com/Lucasltx1/Projeto_SINDCOMB/actions/runs/49864455426).
+- A execução automática valida os testes fictícios previstos neste PR, **não** comprova inventário dos volumes reais, política aprovada ou descarte operacional.
 
 ## Inventário de anexos e backups — pendente de execução autorizada
 
