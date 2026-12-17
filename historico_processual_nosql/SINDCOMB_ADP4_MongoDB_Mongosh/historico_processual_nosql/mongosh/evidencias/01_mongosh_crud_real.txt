@@ -1,0 +1,294 @@
+VALIDAÇÃO REAL MONGODB — 2026-12-16T23:10:50-0300
+2.6.0
+MongoDB: 7.0.29
+{
+  ok: 1
+}
+
+==== 01_modelagem.js ====
+{
+  ok: 1
+}
+numero_processo_unico
+idx_tipo_evento
+Banco: sindcomb_apd4 | Coleção: historico_processos
+[
+  {
+    v: 2,
+    key: {
+      _id: 1
+    },
+    name: '_id_'
+  },
+  {
+    v: 2,
+    key: {
+      numero_processo: 1
+    },
+    name: 'numero_processo_unico',
+    unique: true
+  },
+  {
+    v: 2,
+    key: {
+      'movimentacoes.tipo_evento': 1
+    },
+    name: 'idx_tipo_evento'
+  }
+]
+{
+  validator: {
+    '$jsonSchema': {
+      bsonType: 'object',
+      required: [
+        '_id',
+        'numero_processo',
+        'status',
+        'movimentacoes'
+      ],
+      properties: {
+        _id: {
+          bsonType: 'string'
+        },
+        id_processo_relacional: {
+          bsonType: 'int'
+        },
+        numero_processo: {
+          bsonType: 'string'
+        },
+        tipo: {
+          bsonType: 'string'
+        },
+        assunto: {
+          bsonType: 'string'
+        },
+        status: {
+          bsonType: 'string'
+        },
+        arquivado: {
+          bsonType: 'bool'
+        },
+        data_abertura: {
+          bsonType: 'string'
+        },
+        movimentacoes: {
+          bsonType: 'array',
+          items: {
+            bsonType: 'object',
+            required: [
+              'data_hora',
+              'descricao',
+              'tipo_evento',
+              'origem'
+            ],
+            properties: {
+              id_evento_relacional: {
+                bsonType: 'int'
+              },
+              data_hora: {
+                bsonType: 'string'
+              },
+              descricao: {
+                bsonType: 'string'
+              },
+              tipo_evento: {
+                bsonType: 'string'
+              },
+              origem: {
+                enum: [
+                  'manual',
+                  'automatico'
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  validationLevel: 'strict',
+  validationAction: 'error'
+}
+
+==== 02_insercao.js ====
+CREATE:
+{
+  acknowledged: true,
+  insertedId: 'APD4-MONGOSH-DEMO-001'
+}
+CREATE:
+{
+  acknowledged: true,
+  insertedId: 'APD4-MONGOSH-BASE-002'
+}
+CREATE:
+{
+  acknowledged: true,
+  insertedId: 'APD4-MONGOSH-BASE-003'
+}
+Total de exemplos desta demonstração:
+3
+
+==== 03_consultas.js ====
+1. Buscar um processo pelo número (inclui sua linha do tempo):
+{
+  _id: 'APD4-MONGOSH-DEMO-001',
+  id_processo_relacional: 901,
+  numero_processo: 'APD4-MONGOSH-FICTICIO-001',
+  tipo: 'trabalhista',
+  assunto: 'Acompanhamento de processo trabalhista fictício',
+  status: 'ativo',
+  arquivado: false,
+  data_abertura: '2026-12-01',
+  movimentacoes: [
+    {
+      id_evento_relacional: 1901,
+      data_hora: '2026-12-01T12:00:00Z',
+      descricao: 'Cadastro manual do processo',
+      tipo_evento: 'cadastro',
+      origem: 'manual'
+    },
+    {
+      id_evento_relacional: 1902,
+      data_hora: '2026-12-03T14:00:00Z',
+      descricao: 'Registro manual de despacho fictício',
+      tipo_evento: 'despacho',
+      origem: 'manual'
+    }
+  ]
+}
+2. Listar exemplos não arquivados, exibindo apenas alguns campos:
+[
+  {
+    numero_processo: 'APD4-MONGOSH-FICTICIO-001',
+    tipo: 'trabalhista',
+    status: 'ativo'
+  },
+  {
+    numero_processo: 'APD4-MONGOSH-FICTICIO-002',
+    tipo: 'civel',
+    status: 'ativo'
+  }
+]
+3. Buscar processos que possuam uma movimentação de despacho:
+[
+  {
+    numero_processo: 'APD4-MONGOSH-FICTICIO-001',
+    movimentacoes: [
+      {
+        id_evento_relacional: 1901,
+        data_hora: '2026-12-01T12:00:00Z',
+        descricao: 'Cadastro manual do processo',
+        tipo_evento: 'cadastro',
+        origem: 'manual'
+      },
+      {
+        id_evento_relacional: 1902,
+        data_hora: '2026-12-03T14:00:00Z',
+        descricao: 'Registro manual de despacho fictício',
+        tipo_evento: 'despacho',
+        origem: 'manual'
+      }
+    ]
+  }
+]
+4. Contar exemplos por status (agregação):
+[
+  {
+    _id: 'ativo',
+    quantidade: 2
+  },
+  {
+    _id: 'encerrado',
+    quantidade: 1
+  }
+]
+
+==== 04_atualizacao.js ====
+UPDATE:
+{
+  acknowledged: true,
+  insertedId: null,
+  matchedCount: 1,
+  modifiedCount: 1,
+  upsertedCount: 0
+}
+Estado após alteração:
+{
+  _id: 'APD4-MONGOSH-DEMO-001',
+  id_processo_relacional: 901,
+  numero_processo: 'APD4-MONGOSH-FICTICIO-001',
+  tipo: 'trabalhista',
+  assunto: 'Acompanhamento de processo trabalhista fictício',
+  status: 'em_acompanhamento',
+  arquivado: false,
+  data_abertura: '2026-12-01',
+  movimentacoes: [
+    {
+      id_evento_relacional: 1901,
+      data_hora: '2026-12-01T12:00:00Z',
+      descricao: 'Cadastro manual do processo',
+      tipo_evento: 'cadastro',
+      origem: 'manual'
+    },
+    {
+      id_evento_relacional: 1902,
+      data_hora: '2026-12-03T14:00:00Z',
+      descricao: 'Registro manual de despacho fictício',
+      tipo_evento: 'despacho',
+      origem: 'manual'
+    },
+    {
+      id_evento_relacional: 1905,
+      data_hora: '2026-12-05T15:00:00Z',
+      descricao: 'Novo andamento registrado manualmente',
+      tipo_evento: 'atualizacao',
+      origem: 'manual'
+    }
+  ]
+}
+
+==== 05_exclusao.js ====
+DELETE:
+{
+  acknowledged: true,
+  deletedCount: 1
+}
+Busca após exclusão (esperado: null):
+null
+Documentos-base preservados:
+[
+  {
+    _id: 'APD4-MONGOSH-BASE-002',
+    numero_processo: 'APD4-MONGOSH-FICTICIO-002',
+    status: 'ativo'
+  },
+  {
+    _id: 'APD4-MONGOSH-BASE-003',
+    numero_processo: 'APD4-MONGOSH-FICTICIO-003',
+    status: 'encerrado'
+  }
+]
+
+==== 06_testes.js ====
+MongoDB 7.0.29 | testes com dados temporários fictícios
+PASS 1 — CREATE: inserção confirmada
+PASS 2 — READ: consulta por identificador
+PASS 3 — SEARCH: consulta por campo do documento aninhado
+PASS 4 — UPDATE: status alterado e evento incluído
+PASS 5 — INTEGRIDADE: número duplicado rejeitado (11000)
+PASS 6 — VALIDAÇÃO: origem inválida rejeitada (121)
+PASS 7 — DELETE: exclusão e ausência verificadas
+PASS 8 — ISOLAMENTO: documento de controle inalterado
+RESULTADO: 8 verificações aprovadas; dados temporários removidos.
+==== Verificação final (apenas 2 documentos-base; nenhum temporário) ====
+[
+  {
+    _id: 'APD4-MONGOSH-BASE-002',
+    status: 'ativo'
+  },
+  {
+    _id: 'APD4-MONGOSH-BASE-003',
+    status: 'encerrado'
+  }
+]

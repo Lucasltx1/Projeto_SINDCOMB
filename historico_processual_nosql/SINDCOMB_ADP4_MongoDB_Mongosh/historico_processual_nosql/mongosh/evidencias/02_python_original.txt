@@ -1,0 +1,106 @@
+REVALIDAÇÃO DA IMPLEMENTAÇÃO PYTHON ORIGINAL — 2026-12-16T23:10:53-0300
+Fonte: árvore 5c986bc42bb7bb086f01408627e7d09fa6b0e5f1
+CRUD Python executado contra MongoDB 7.0.29, com a coleção já configurada pelo mongosh:
+CREATE: APD4-DEMO-001
+READ: {
+  "_id": "APD4-DEMO-001",
+  "id_processo_relacional": 101,
+  "numero_processo": "APD4-FICTICIO-001",
+  "tipo": "trabalhista",
+  "assunto": "Exemplo academico de acompanhamento processual",
+  "status": "ativo",
+  "arquivado": false,
+  "data_abertura": "2026-11-20",
+  "movimentacoes": [
+    {
+      "id_evento_relacional": 201,
+      "data_hora": "2026-11-20T09:00:00Z",
+      "descricao": "Distribuicao simulada",
+      "tipo_evento": "distribuicao",
+      "origem": "manual"
+    },
+    {
+      "id_evento_relacional": 202,
+      "data_hora": "2026-11-21T10:30:00Z",
+      "descricao": "Despacho simulado",
+      "tipo_evento": "despacho",
+      "origem": "automatico"
+    }
+  ]
+}
+SEARCH: registros com movimentacao despacho = 1
+UPDATE: em_acompanhamento movimentacoes = 3
+DELETE: documento removido e ausencia confirmada
+CRUD APD4: SUCESSO
+Testes isolados com mongomock (não representam testes do servidor):
+test_create_read_search_update_delete (test_crud.TestCRUDMongoDB.test_create_read_search_update_delete) ... ok
+test_demonstracao_completa (test_crud.TestCRUDMongoDB.test_demonstracao_completa) ... ok
+test_nao_altera_outros_documentos (test_crud.TestCRUDMongoDB.test_nao_altera_outros_documentos) ... ok
+test_nao_sobrescreve_documento_preexistente (test_crud.TestCRUDMongoDB.test_nao_sobrescreve_documento_preexistente) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.002s
+
+OK
+CREATE: APD4-DEMO-001
+READ: {
+  "_id": "APD4-DEMO-001",
+  "id_processo_relacional": 101,
+  "numero_processo": "APD4-FICTICIO-001",
+  "tipo": "trabalhista",
+  "assunto": "Exemplo academico de acompanhamento processual",
+  "status": "ativo",
+  "arquivado": false,
+  "data_abertura": "2026-11-20",
+  "movimentacoes": [
+    {
+      "id_evento_relacional": 201,
+      "data_hora": "2026-11-20T09:00:00Z",
+      "descricao": "Distribuicao simulada",
+      "tipo_evento": "distribuicao",
+      "origem": "manual"
+    },
+    {
+      "id_evento_relacional": 202,
+      "data_hora": "2026-11-21T10:30:00Z",
+      "descricao": "Despacho simulado",
+      "tipo_evento": "despacho",
+      "origem": "automatico"
+    }
+  ]
+}
+SEARCH: registros com movimentacao despacho = 1
+UPDATE: em_acompanhamento movimentacoes = 3
+DELETE: documento removido e ausencia confirmada
+CRUD APD4: SUCESSO
+CREATE: APD4-DEMO-001
+READ: {
+  "_id": "APD4-DEMO-001",
+  "id_processo_relacional": 101,
+  "numero_processo": "APD4-FICTICIO-001",
+  "tipo": "trabalhista",
+  "assunto": "Exemplo academico de acompanhamento processual",
+  "status": "ativo",
+  "arquivado": false,
+  "data_abertura": "2026-11-20",
+  "movimentacoes": [
+    {
+      "id_evento_relacional": 201,
+      "data_hora": "2026-11-20T09:00:00Z",
+      "descricao": "Distribuicao simulada",
+      "tipo_evento": "distribuicao",
+      "origem": "manual"
+    },
+    {
+      "id_evento_relacional": 202,
+      "data_hora": "2026-11-21T10:30:00Z",
+      "descricao": "Despacho simulado",
+      "tipo_evento": "despacho",
+      "origem": "automatico"
+    }
+  ]
+}
+SEARCH: registros com movimentacao despacho = 1
+UPDATE: em_acompanhamento movimentacoes = 3
+DELETE: documento removido e ausencia confirmada
+CRUD APD4: SUCESSO
