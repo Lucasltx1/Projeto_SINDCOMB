@@ -27,14 +27,20 @@ def main() -> None:
     storage = Path(os.getenv("SINDCOMB_STORAGE_DIR", "./storage"))
     # Proteção adicional: transação de banco estritamente read-only no PostgreSQL.
     with SessionLocal() as sessao:
-        sessao.execute(select(DocumentoDB.id_documento).limit(0))
+        sessao.connection().exec_driver_sql("SET TRANSACTION READ ONLY")
         registros = [
             {
-                "id_documento": doc.id_documento,
-                "id_usuario": doc.id_usuario,
-                "local_armazenamento": doc.local_armazenamento,
+                "id_documento": identificador,
+                "id_usuario": usuario_id,
+                "local_armazenamento": caminho,
             }
-            for doc in sessao.scalars(select(DocumentoDB).order_by(DocumentoDB.id_documento))
+            for identificador, usuario_id, caminho in sessao.execute(
+                select(
+                    DocumentoDB.id_documento,
+                    DocumentoDB.id_usuario,
+                    DocumentoDB.local_armazenamento,
+                ).order_by(DocumentoDB.id_documento)
+            )
         ]
         sessao.rollback()
     resultado = inventariar_anexos(storage, registros)
