@@ -42,6 +42,61 @@ class TestInventarioAnexos(unittest.TestCase):
             resultado = inventariar_anexos(Path(temp), registros)
             self.assertEqual(resultado["caminhos_inseguros_ids"], [9, 10, 11])
 
+
+    def test_storage_vazio_sem_registros(self):
+        with TemporaryDirectory() as temp:
+            resultado = inventariar_anexos(Path(temp), [])
+            self.assertEqual(resultado["registros_documento"], 0)
+            self.assertEqual(resultado["arquivos_orfaos_quantidade"], 0)
+            self.assertEqual(resultado["referencias_ausentes_ids"], [])
+            self.assertEqual(resultado["caminhos_inseguros_ids"], [])
+
+    def test_nome_fora_do_padrao_e_caminho_vazio(self):
+        with TemporaryDirectory() as temp:
+            registros = [
+                {"id_documento": 12, "id_usuario": 1, "local_armazenamento": ""},
+                {"id_documento": 13, "id_usuario": 1, "local_armazenamento": "x//f.pdf"},
+                {"id_documento": 14, "id_usuario": 1, "local_armazenamento": "x/./f.pdf"},
+                {"id_documento": 15, "id_usuario": 1, "local_armazenamento": "x\\\\f.pdf"},
+            ]
+            resultado = inventariar_anexos(Path(temp), registros)
+            self.assertEqual(resultado["caminhos_inseguros_ids"], [12, 13, 14, 15])
+
+    def test_link_simbolico_e_ignorado_sem_atravessar_armazenamento(self):
+        with TemporaryDirectory() as temp:
+            raiz = Path(temp)
+            storage = raiz / "storage"
+            externo = raiz / "externo"
+            storage.mkdir()
+            externo.mkdir()
+            (externo / "privado.txt").write_text("arquivo ficticio")
+            try:
+                (storage / "atalho").symlink_to(externo, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Sistema de arquivos não permite link simbólico.")
+            registros = [
+                {"id_documento": 16, "id_usuario": 1, "local_armazenamento": "atalho/privado.txt"}
+            ]
+            resultado = inventariar_anexos(storage, registros)
+            self.assertEqual(resultado["caminhos_inseguros_ids"], [16])
+            self.assertEqual(resultado["arquivos_regulares_encontrados"], 0)
+            self.assertEqual(resultado["links_simbolicos_ignorados"], 1)
+            self.assertEqual((externo / "privado.txt").read_text(), "arquivo ficticio")
+
+    def test_relatorio_nao_divulga_caminhos_ou_conteudo(self):
+        with TemporaryDirectory() as temp:
+            raiz = Path(temp)
+            conteudo = b"conteudo confidencial ficticio"
+            (raiz / "documento-secreto.pdf").write_bytes(conteudo)
+            resultado = inventariar_anexos(raiz, [
+                {"id_documento": 17, "id_usuario": None, "local_armazenamento": "documento-secreto.pdf"}
+            ])
+            import json
+            relatorio = json.dumps(resultado, ensure_ascii=False)
+            self.assertNotIn("documento-secreto.pdf", relatorio)
+            self.assertNotIn("conteudo confidencial", relatorio)
+            self.assertEqual((raiz / "documento-secreto.pdf").read_bytes(), conteudo)
+
     def test_diretorio_inexistente_e_recusado(self):
         with TemporaryDirectory() as temp:
             with self.assertRaises(ValueError):
