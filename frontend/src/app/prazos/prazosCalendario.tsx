@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import { Calendar, CalendarDayButton } from "@/components/ui/calendar";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { ptBR } from "react-day-picker/locale/pt-BR";
@@ -7,12 +8,21 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import Link from "next/link";
 
 export default function PrazosCalendario({prazos}: {prazos?: Prazo[]}) {
+    const [montado, setMontado] = useState(false);
+
+    useEffect(() => {
+        setMontado(true);
+    }, []);
+
     return (
             <Card className="w-fit">
             <CardHeader>
                 Calendário de Prazos
             </CardHeader>
             <CardContent>
+            {!montado ? (
+                <div className="h-[280px] w-[280px] animate-pulse rounded-md bg-muted" aria-label="Carregando calendário" />
+            ) : (
             <Calendar 
             mode="multiple"
             className="w-full"
@@ -45,6 +55,7 @@ export default function PrazosCalendario({prazos}: {prazos?: Prazo[]}) {
             }
             }}
             />
+            )}
             </CardContent>
             <CardFooter>
                 {prazos && prazos.length > 0 ? `Prazos: ${prazos.map(p => p.prazo.toLocaleDateString("pt-BR")).join(", ")}` : "Nenhum prazo no momento."}

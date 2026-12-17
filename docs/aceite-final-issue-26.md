@@ -32,7 +32,18 @@ Sem URL de PostgreSQL, os dois casos serão marcados como **skipped**, e não co
 
 ## Registro de riscos / falhas críticas
 
-**Status: avaliação pendente.** Não foi feito levantamento exaustivo de issues, incidentes e logs de produção. Aprovação dos testes não comprova ausência absoluta de defeitos.
+**Status: avaliação técnica concluída no escopo local; revisão formal da equipe ainda pendente.**
+
+Não foram encontradas falhas críticas nos testes executados localmente e no perfil Docker:
+
+- Backend pytest: 111 aprovados, 6 ignorados e 2 subtestes aprovados.
+- Backend Docker: 117 executados, 112 aprovados e 5 ignorados por requisitos de PostgreSQL efêmero da CI.
+- Frontend: 13 testes Playwright aprovados, 2 integrais ignorados sem ambiente MailDev/PostgreSQL dedicado.
+- Build de produção e TypeScript aprovados.
+
+O registro completo está em [`docs/registro-falhas-criticas-issue26.md`](registro-falhas-criticas-issue26.md).
+
+Os riscos ainda conhecidos são registrados nas issues #56 (papéis/RLS) e #57 (retenção de anexos). Aprovação dos testes não comprova ausência absoluta de defeitos.
 
 A equipe deve registrar antes do fechamento:
 
